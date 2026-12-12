@@ -1,0 +1,8 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { AppShell } from '../components/TenantShell';
+---
+
+<BaseLayout title="采集助手 · 烽火台">
+  <AppShell client:load initialPath={Astro.url.pathname} />
+</BaseLayout>

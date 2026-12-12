@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { AUTOMATION_ITEMS, type AutomationConfig, type AutomationKey } from '@/lib/jobs/automation';
 import { useI18n } from '@/lib/i18n';
 import { actSetAutomation, actRunJobNow } from './automation-actions';
+import { goSettingsPost } from './go-api';
 
 export type LastRun = { status: string; detail: string | null; at: string } | null;
 
@@ -36,7 +37,7 @@ export function AutomationCard({ config, lastRuns }: { config: AutomationConfig;
     setCfg((c) => ({ ...c, [key]: next }));
     start(async () => {
       try {
-        const r = await actSetAutomation({ [key]: next });
+        const r = (await goSettingsPost<{ ok: boolean; config: AutomationConfig }>('/api/app/settings/automation/set', { patch: { [key]: next } })) ?? await actSetAutomation({ [key]: next });
         if (r.ok) setCfg(r.config);
         else setCfg(prev);
       } catch {
@@ -48,7 +49,7 @@ export function AutomationCard({ config, lastRuns }: { config: AutomationConfig;
   function runNow(job: string) {
     setRunMsg((m) => ({ ...m, [job]: isEn ? 'Running…' : '运行中…' }));
     start(async () => {
-      const r = await actRunJobNow(job);
+      const r = (await goSettingsPost<{ ok: boolean; detail?: string; error?: string }>('/api/app/settings/automation/run-now', { jobId: job })) ?? await actRunJobNow(job);
       setRunMsg((m) => ({ ...m, [job]: r.ok ? `✓ ${r.detail}` : `✗ ${r.error}` }));
     });
   }

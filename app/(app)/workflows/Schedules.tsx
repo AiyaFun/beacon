@@ -32,6 +32,21 @@ export type ScheduleRow = {
 export type AgentOption = { id: string; name: string };
 export type ModelOption = { id: string; label: string };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function Schedules({
   rows,
   agents,
@@ -77,14 +92,14 @@ export function Schedules({
       {
         key: 'toggle',
         label: r.enabled ? (isEn ? 'Disable' : '停用') : (isEn ? 'Enable' : '启用'),
-        onSelect: () => run(() => actToggleSchedule(r.id, !r.enabled)),
+        onSelect: () => run(async () => (await goApp('workflows/schedules/toggle', { id: r.id, enabled: !r.enabled })) ?? (await actToggleSchedule(r.id, !r.enabled))),
       },
       {
         key: 'delete',
         label: isEn ? 'Delete schedule' : '删除定时任务',
         danger: true,
         confirm: isEn ? 'Click again to delete' : '再点一次，确认删除',
-        onSelect: () => run(() => actDeleteSchedule(r.id)),
+        onSelect: () => run(async () => (await goApp('workflows/schedules/delete', { id: r.id })) ?? (await actDeleteSchedule(r.id))),
       },
     ];
   }
@@ -168,7 +183,7 @@ export function Schedules({
                     ? <span className="badge badge-gray" title={isEn ? 'Model channel' : '模型渠道'}>{r.modelLabel}</span>
                     : (
                       <select className="input" style={{ width: 'auto', padding: '0 6px', height: 22, fontSize: 12 }} value={r.providerId ?? ''} disabled={pending} title={isEn ? 'Model channel for this schedule' : '这条定时走哪条模型渠道'}
-                        onChange={(e) => run(() => actSetScheduleModel(r.id, e.target.value || null))}>
+                        onChange={(e) => run(async () => (await goApp('workflows/schedules/set-model', { id: r.id, providerId: e.target.value || null })) ?? (await actSetScheduleModel(r.id, e.target.value || null)))}>
                         {models.map((m) => <option key={m.id} value={m.id === 'auto' ? '' : m.id}>{m.label}</option>)}
                       </select>
                     ))}
@@ -180,10 +195,10 @@ export function Schedules({
               </span>
               {!readOnly && (
                 <span className="row" style={{ gap: 6, flexShrink: 0 }}>
-                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => actToggleSchedule(r.id, !r.enabled))}>
+                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(async () => (await goApp('workflows/schedules/toggle', { id: r.id, enabled: !r.enabled })) ?? (await actToggleSchedule(r.id, !r.enabled)))}>
                     {r.enabled ? (isEn ? 'Disable' : '停用') : (isEn ? 'Enable' : '启用')}
                   </button>
-                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => actDeleteSchedule(r.id))}>
+                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(async () => (await goApp('workflows/schedules/delete', { id: r.id })) ?? (await actDeleteSchedule(r.id)))}>
                     {isEn ? 'Delete' : '删除'}
                   </button>
                   <RowMoreButton onOpen={(e) => menu.open(e, itemsFor(r))} label={isEn ? 'More actions' : '更多操作'} />
@@ -256,7 +271,7 @@ export function Schedules({
             <button
               className="btn btn-sm btn-primary"
               disabled={pending || full || !form.templateId}
-              onClick={() => run(async () => { const r = await actCreateSchedule({ templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null }); if (r?.ok !== false) setDialogOpen(false); return r; })}
+              onClick={() => run(async () => { const r = (await goApp('workflows/schedules/create', { templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null })) ?? (await actCreateSchedule({ templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null })); if (r?.ok !== false) setDialogOpen(false); return r; })}
             >
               {isEn ? 'Save' : '保存'}
             </button>

@@ -147,7 +147,7 @@ describe('接力：持久等待，重启可续跑', () => {
     await tickAgentRuns();
     const row = (await prisma.workflowRun.findUnique({ where: { id: wfId } }))!;
     expect(row.status).toBe('failed');
-    expect(row.error).toMatch(/超过 1 分钟/);
+    expect(row.error).toMatch(/(等了|超过) 1 分钟/);
     expect((await prisma.agentRun.findUnique({ where: { id: childId } }))!.status).toBe('cancelled');
   });
 

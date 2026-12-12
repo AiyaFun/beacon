@@ -33,6 +33,7 @@ public/downloads/appliance.manifest.json
 # xray 代理二进制与配置(含节点密钥,仅服务器)
 deploy/xray-bin
 deploy/xray-config.json
+deploy/private/
 
 # ── 部署配置（含服务器 IP / SSH 密钥路径）──
 deploy.config.json
@@ -67,6 +68,12 @@ repro-*.js
 
 # ── 设计报告与截图（二进制不进 git）──
 reports/
+docs/audit-evidence-*/
+
+# ── Astro 静态前端产物 ──
+web/dist/
+web/.astro/
+web/node_modules/
 
 # ── 桌面壳（Tauri 2）──
 desktop/node_modules

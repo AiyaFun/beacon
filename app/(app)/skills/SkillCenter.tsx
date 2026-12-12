@@ -65,6 +65,21 @@ const EMPTY_FORM = {
   emoji: '✨',
 };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function SkillCenter({ skills, readOnly }: { skills: SkillSummary[]; readOnly: boolean }) {
   const { lang } = useI18n();
   const [pending, start] = useTransition();
@@ -92,11 +107,11 @@ export function SkillCenter({ skills, readOnly }: { skills: SkillSummary[]; read
 
   function toggleInstall(skl: SkillSummary) {
     setBusyId(skl.id);
-    start(async () => done(skl.installed ? await actUninstallSkill(skl.id) : await actInstallSkill(skl.id)));
+    start(async () => done((await goApp(skl.installed ? 'skills/uninstall' : 'skills/install', { skillId: skl.id })) ?? (skl.installed ? await actUninstallSkill(skl.id) : await actInstallSkill(skl.id))));
   }
 
   function submitCreate() {
-    start(async () => done(await actCreateSkill(form)));
+    start(async () => done((await goApp('skills/create', form)) ?? (await actCreateSkill(form))));
   }
 
   function submitImport() {
@@ -238,7 +253,7 @@ export function SkillCenter({ skills, readOnly }: { skills: SkillSummary[]; read
                               setBusyId(skl.id);
                               setExported(null);
                               start(async () => {
-                                const r = await actExportSkill(skl.id);
+                                const r = (await goApp('skills/export', { skillId: skl.id })) ?? (await actExportSkill(skl.id));
                                 setBusyId(null);
                                 if (r.ok && r.json) setExported({ name: skl.name, json: r.json });
                                 else setErr(r.error ?? (lang === 'en' ? 'Export failed' : '导出失败'));

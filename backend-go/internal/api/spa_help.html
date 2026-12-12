@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>使用帮助 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:820px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13.5px}
+a{color:var(--brand)}
+</style></head><body><main>
+<h1>使用帮助</h1><p class="sub">样板页（Go SPA）：「我想做 X → 去哪」路由索引与正式页同源（lib/nav 的 HELP_ROUTES）；章节长文已逐段搬入（中文口径）；「最近更新」与英文版见正式页。此页不接管 /help 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+let D=null;
+function render(q){
+  const list=D.routes.filter(x=>!q||x.what.includes(q));
+  const ch=(D.chaptersFull||[]).map((c,i)=>'<div class="card" id="ch'+i+'"><b>'+esc(c.title)+'</b><div class="small muted">'+esc(c.sub)+'</div>'+c.paras.map(t=>'<p class="small">'+esc(t)+'</p>').join('')+(c.table&&c.table.length?c.table.map(r=>'<div class="item small"><b>'+esc(r[0])+'</b> — '+esc(r[1])+'</div>').join(''):'')+'</div>').join('');
+  box.innerHTML='<div class="card"><b>章节目录</b>'+D.chapters.map((c,i)=>'<div class="item small"><a href="#ch'+i+'">'+esc(c)+'</a></div>').join('')+'<div class="small muted">'+esc(D.note)+'</div></div>'+ch
+    +'<div class="card"><b>我想做…</b><div style="margin:8px 0"><input id="q" placeholder="输入你想做的事，如：选题 / 发出去 / 红线" value="'+esc(q||'')+'"/></div>'
+    +(list.length?list.map(x=>'<div class="item small">'+esc(x.what)+' → <a href="'+esc(x.href)+'">'+esc(x.href)+'</a></div>').join(''):'<p class="muted">没有匹配的去向。</p>')+'</div>';
+  const inp=document.getElementById('q'); inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);
+  inp.oninput=()=>render(inp.value);
+}
+(async()=>{
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/help/index'); D=r.data;
+  if(!D.ok){ box.innerHTML='<div class="card">加载失败</div>'; return; }
+  render('');
+})();
+</script></main><script>window.__EN_DICT__={"使用帮助": "Help & Documentation", "加载中…": "Loading…", "第一天 10 分钟跑通，之后只需要花在创作上": "10 minutes on day one to get started, then spend your time creating"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

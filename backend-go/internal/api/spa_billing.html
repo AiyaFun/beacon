@@ -1,0 +1,102 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex"/>
+<title>订阅（SPA 样板）| 烽火台</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--surface-2:#f0f2f5;--border:#e5e7eb;--text:#1a1d21;--text-2:#5b6370;--brand:#e8552d;--green:#16a34a;--red:#dc2626;--radius:12px;--font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.65}
+main{max-width:900px;margin:0 auto;padding:24px 20px 64px}.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+.small{font-size:.85rem}.muted{color:var(--text-2)}.btn{background:var(--brand);color:#fff;border:0;padding:7px 14px;border-radius:8px;cursor:pointer;font:inherit}.btn.ghost{background:var(--surface-2);color:var(--text)}.btn.sm{padding:4px 10px;font-size:.82rem}
+table{width:100%;border-collapse:collapse}td,th{border-top:1px solid var(--surface-2);padding:6px 8px;text-align:left;font-size:.9rem}
+.err{color:var(--red)}.grid-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}.stat b{font-size:1.25rem}
+</style></head><body><main>
+<h1>订阅 <span class="small muted">SPA 样板（购买卡+发票卡已挂，执行闸门如实）</span></h1>
+<p class="small muted" id="who">正在确认登录态…</p>
+<div id="view"><p class="small muted">加载中…</p></div>
+<p class="small muted">正式订阅页仍在 Next（/billing），本样板不切正式流量。购买只在服务端支付闸门开启时才会真下单；闸门关时按钮禁用并如实显示原因，绝不真建正式商户订单。发票为人工开具（见发票卡）。</p>
+<script>
+async function j(url, opts){
+  const res = await fetch(url, Object.assign({headers:{'content-type':'application/json'}}, opts||{}));
+  const data = await res.json().catch(()=>({ok:false,error:'响应解析失败'}));
+  return {status: res.status, data};
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const LABELS={free:'免费版',trial:'试用中',personal:'标准版',byok:'自带 Key 版',team:'团队版',enterprise:'企业版'};
+async function main(){
+  const me = await j('/api/app/me');
+  if(me.status===401){ location.replace('/login?next=/app-spa/billing'); return; }
+  if(!me.data.ok){ document.getElementById('who').innerHTML='<span class="err">'+esc(me.data.error||'会话确认失败')+'</span>'; return; }
+  document.getElementById('who').textContent='已登录：'+(me.data.me.memberName||me.data.me.memberId)+' · 角色 '+me.data.me.role;
+  const {data} = await j('/api/app/billing');
+  const box=document.getElementById('view');
+  if(!data.ok){ box.innerHTML='<p class="small err">'+esc(data.error||'加载失败')+'</p>'; return; }
+  const eff=data.effectivePlan||data.plan;
+  let h='<div class="grid-stats">'+
+    '<div class="stat"><div class="small muted">当前套餐</div><b>'+esc(LABELS[eff]||eff)+'</b><div class="small muted">'+(data.expired?'已到期，按免费版计':data.planExpiresAt?'订阅中':'未订阅/无到期日')+'</div></div>'+
+    '<div class="stat"><div class="small muted">有效期至</div><b>'+(data.planExpiresAt?esc(String(data.planExpiresAt).slice(0,10)):'—')+'</b><div class="small muted">'+(data.expired?'已过期':'免费版无到期日')+'</div></div>'+
+    '<div class="stat"><div class="small muted">AI 日额度</div><b>'+data.tier.daily+'</b><div class="small muted">平台 Key · BYOK 不占用</div></div>'+
+    '<div class="stat"><div class="small muted">AI 月额度</div><b>'+data.tier.monthly+'</b><div class="small muted">按当前生效档位</div></div></div>';
+  if(data.usage){
+    h+='<div class="card"><h2>本月用量</h2><p class="small muted">近 7 日调用：'+data.usage.last7Days.map(d=>esc(d.label)+' '+d.count).join(' · ')+'</p>';
+    if(data.usage.byFn && data.usage.byFn.length){
+      h+='<table><tr><th>功能</th><th>次数（本月）</th></tr>'+data.usage.byFn.map(r=>'<tr><td>'+esc(r.Fn)+'</td><td>'+r.Count+'</td></tr>').join('')+'</table>';
+    } else h+='<p class="small muted">本月暂无平台 Key 调用。</p>';
+    h+='</div>';
+  }
+  if(data.valueReceipt){
+    const v=data.valueReceipt;
+    h+='<div class="card"><h2>本月价值小票</h2><p class="small">推荐 '+v.recommended+' · 采纳 '+v.adopted+' · 草稿 '+v.drafts+' · 发布 '+v.published+' · 拦截风险 '+v.blocked+' · 派生 '+v.derived+' · 新记忆 '+v.memories+' · 合计 <b>'+v.total+'</b></p></div>';
+  }
+  // 购买卡：价格全部来自服务端 pricing（与 TS PRICING 同源常量，页面不手写数字）
+  const co=data.checkout||{enabled:false,reason:'支付闸门未就绪',mocked:false};
+  h+='<div class="card"><h2>购买 / 续费</h2>';
+  if(!co.enabled) h+='<p class="small" style="color:#b45309">执行闸门关闭：'+esc(co.reason||'支付未开放')+'。下面价格照常展示（服务端价目），但不会真下单。</p>';
+  if(co.enabled&&co.mocked) h+='<p class="small" style="color:#b45309">当前是模拟支付通道（非正式商户）：下单与「模拟支付」只走通状态机，不真收款。</p>';
+  for(const p of (data.pricing||[])){
+    const save=(p.monthFen*12-p.yearFen)/100;
+    h+='<div class="item" style="border-top:1px solid var(--surface-2);padding:10px 0"><b>'+esc(p.name)+'</b> <span class="small muted">¥'+(p.monthFen/100)+'/月 · 年付 ¥'+(p.yearFen/100)+'（付 10 个月，省 ¥'+save+'）</span><div style="margin-top:6px">'+
+      '<button class="btn sm" data-buy="'+p.plan+':1" '+(co.enabled?'':'disabled title="'+esc(co.reason||'')+'"')+'>月付 ¥'+(p.monthFen/100)+'</button> '+
+      '<button class="btn sm" data-buy="'+p.plan+':12" '+(co.enabled?'':'disabled')+'>年付 ¥'+(p.yearFen/100)+'</button>'+
+      (p.lifetimeFen?' <button class="btn sm" data-buy="'+p.plan+':'+p.lifetimeMonths+'" '+(co.enabled?'':'disabled')+'>永久买断 ¥'+(p.lifetimeFen/100)+'（99 年）</button>':'')+
+      '</div></div>';
+  }
+  h+='<div id="paybox" class="small" style="margin-top:8px"></div></div>';
+  // 发票卡：对位正式页「开具发票与法律协议」（仅已支付订单 · 人工开具电子普通发票）
+  const inv=data.invoice||{};
+  h+='<div class="card"><h2>开具发票与法律协议</h2><p class="small muted">仅已支付订单 · 人工开具电子普通发票</p><p class="small">暂不支持在线自助开票。<b>已支付订单</b>如需发票，请联系客服并提供：<b>订单号、发票抬头、税号（企业必填）、接收邮箱</b>，我们在 3 个工作日内开具<b>电子普通发票</b>发送到您的邮箱。<br/>客服微信：'+esc(inv.wechat||'')+' · 客服邮箱：'+esc(inv.email||'')+(inv.configured?'':'（客服联系尚未配置，如实显示占位）')+'</p></div>';
+  h+='<div class="card"><h2>订单</h2>';
+  if(!data.orders.length) h+='<p class="small muted">暂无订单。</p>';
+  else{
+    h+='<table><tr><th>订单号</th><th>套餐</th><th>金额</th><th>状态</th><th>时间</th><th></th></tr>'+
+      data.orders.map(o=>'<tr><td class="small">'+esc(o.outTradeNo)+'</td><td>'+esc(LABELS[o.plan]||o.plan)+'</td><td>¥'+(o.amountFen/100)+'</td><td>'+esc(o.status)+'</td><td class="small">'+esc(String(o.createdAt).slice(0,10))+'</td><td>'+(o.status==='paid'?'<button class="btn ghost sm" data-refund="'+esc(o.outTradeNo)+'">退款预览</button> <span class="small" data-out="'+esc(o.outTradeNo)+'"></span>':'')+'</td></tr>').join('')+'</table>';
+  }
+  h+='<p class="small muted">购买与退款执行仍在 Next 订阅页（涉及正式商户，本样板只读与预览）。</p></div>';
+  box.innerHTML=h;
+  let pollTimer=null;
+  const paybox=()=>document.getElementById('paybox');
+  async function pollOrder(no){
+    const r=await j('/api/app/billing/orders/poll',{method:'POST',body:JSON.stringify({outTradeNo:no})});
+    if(!r.data.ok) return;
+    if(r.data.status==='paid'){ clearTimeout(pollTimer); paybox().innerHTML='<span style="color:var(--green)">支付成功'+(r.data.grantedDays?'，本次发放 '+r.data.grantedDays+' 天':'')+(r.data.newPlanExpiresAt?'，有效期至 '+esc(String(r.data.newPlanExpiresAt).slice(0,10)):'')+'。正在刷新…</span>'; setTimeout(main,1200); return; }
+    if(r.data.status==='closed'||r.data.status==='failed'){ clearTimeout(pollTimer); paybox().innerHTML='<span class="err">'+esc(r.data.failReason||'订单已关闭，请重新下单')+'</span>'; return; }
+    pollTimer=setTimeout(()=>pollOrder(no),2500);
+  }
+  box.querySelectorAll('[data-buy]').forEach(b=>b.addEventListener('click',async()=>{
+    const [plan,pm]=b.getAttribute('data-buy').split(':');
+    paybox().textContent='正在下单…';
+    const r=await j('/api/app/billing/orders',{method:'POST',body:JSON.stringify({plan,periodMonths:Number(pm)})});
+    if(!r.data.ok){ paybox().innerHTML='<span class="err">'+esc(r.data.error||'下单失败')+'</span>'; return; }
+    paybox().innerHTML='<div>订单 '+esc(r.data.outTradeNo)+' · 应付 <b>¥'+(r.data.amountFen/100)+'</b>'+(r.data.mocked?'（模拟通道）':'')+'</div><div style="margin:8px 0;background:#fff;display:inline-block;padding:8px;border:1px solid var(--border)">'+(r.data.qrSvg||'')+'</div><div class="muted">请用微信扫码支付，二维码有效期至 '+esc(String(r.data.codeExpiresAt||'').slice(0,19).replace('T',' '))+'。支付结果自动轮询中（每 2.5 秒，也作回调兜底）…</div>'+(r.data.mocked?'<button class="btn sm" id="mockpay" style="margin-top:6px">模拟支付（仅模拟通道）</button>':'');
+    const mp=document.getElementById('mockpay');
+    if(mp) mp.onclick=async()=>{ const rr=await j('/api/app/billing/orders/mock-pay',{method:'POST',body:JSON.stringify({outTradeNo:r.data.outTradeNo})}); if(!rr.data.ok){ paybox().innerHTML+='<div class="err">'+esc(rr.data.error||'模拟支付失败')+'</div>'; return; } pollOrder(r.data.outTradeNo); };
+    pollTimer=setTimeout(()=>pollOrder(r.data.outTradeNo),2500);
+  }));
+  box.querySelectorAll('[data-refund]').forEach(b=>b.addEventListener('click',async()=>{
+    const id=b.getAttribute('data-refund'); const o=document.querySelector('[data-out="'+id+'"]'); o.textContent='计算中…';
+    const r=await j('/api/app/billing/refund-preview',{method:'POST',body:JSON.stringify({outTradeNo:id})});
+    o.textContent=r.data.ok?('可退 ¥'+((r.data.refundFen||0)/100)):(r.data.error||'预览失败'); o.className='small '+(r.data.ok?'':'err');
+  }));
+}
+main();
+</script>
+</main></body></html>

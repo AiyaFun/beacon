@@ -42,6 +42,7 @@ const INCLUDE = [
   'sidepanel.js',
   'logo.png', // manifest.web_accessible_resources 引用
   'content', // 整个目录
+  'tools', // recipe-run.js 等工具脚本
 ];
 
 function sha256(path: string): string {
@@ -104,7 +105,14 @@ function main() {
   };
   writeFileSync(join(OUT_DIR, 'downloads.manifest.json'), JSON.stringify(manifestOut, null, 2) + '\n');
 
-  // 4) 清理暂存
+  // 4) 同时同步到 web/public/downloads 供 Astro 静态下载服务
+  const WEB_OUT_DIR = join(ROOT, 'web', 'public', 'downloads');
+  mkdirSync(WEB_OUT_DIR, { recursive: true });
+  cpSync(zipPath, join(WEB_OUT_DIR, zipName), { force: true });
+  cpSync(latestPath, join(WEB_OUT_DIR, 'beacon-collector-latest.zip'), { force: true });
+  cpSync(join(OUT_DIR, 'downloads.manifest.json'), join(WEB_OUT_DIR, 'downloads.manifest.json'), { force: true });
+
+  // 5) 清理暂存
   rmSync(STAGE_DIR, { recursive: true, force: true });
 
   console.log(`✅ 完成：public/downloads/${zipName}  (${manifestOut.sizeKB} KB)`);

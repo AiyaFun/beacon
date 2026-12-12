@@ -1,0 +1,22 @@
+{
+  "name": "烽火台桌面客户端",
+  "version": "1.2.21",
+  "builds": [
+    {
+      "os": "mac",
+      "arch": "aarch64",
+      "ext": "dmg",
+      "file": "/downloads/beacon-desktop-1.2.21-mac-aarch64.dmg",
+      "sizeMB": 8.2,
+      "sha256": "5e740e06170dc37fcad8142e766ad3e91afdeb4f163a7398794fc7e1c4d94fff"
+    },
+    {
+      "os": "win",
+      "arch": "x64",
+      "ext": "exe",
+      "file": "/downloads/beacon-desktop-1.2.20-win-x64.exe",
+      "sizeMB": 4.8,
+      "sha256": "f9b112a960c1c9c00eb6a3d79b967e74d510fe9cc39a194f5af54ef7d84adae0"
+    }
+  ]
+}

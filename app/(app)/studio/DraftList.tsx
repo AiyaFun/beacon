@@ -44,6 +44,21 @@ function platformTagClass(name: string): string {
   return '';
 }
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function DraftList({
   drafts,
   selectedId,
@@ -73,7 +88,7 @@ export function DraftList({
     setErr('');
     let r: { ok: boolean; error?: string };
     try {
-      r = await actDeleteDraft(d.id);
+      r = (await goApp('studio/delete-draft', { draftId: d.id })) ?? (await actDeleteDraft(d.id));
     } catch {
       // requireRole 这类「按设计拒绝」是抛出来的（见 actions.ts 顶部说明），
       // 不接住的话在客户端就是一个没人处理的 rejection，界面上什么都不显示。

@@ -271,6 +271,13 @@ model BotConversation {
   agentTemplateId String?
   turns         String   @default("[]") // 最近若干轮 JSON [{role,content}]
   turnsAt       DateTime @default(now()) // 最后一轮时间；与 updatedAt 分开，绑账号不算续上对话
+  // ── 待答槽（2026-09-20）：机器人反问过什么，就得记得自己问过 ──
+  // 之前「是哪个账号？」问完什么都不存，用户回一句「开口鸭」被当成全新一句话，
+  // 走意图识别 → 收录成选题（还落到猜出来的那个号上）。真机截图里就是这个形状。
+  // pending = JSON {kind:'account', replay:'原话', choices:[{id,name}]}；null = 没在等谁回答。
+  // 只等一条：下一条入站消息无论答没答上都会消费掉它（见 lib/bot/conversation.ts）。
+  pending       String?
+  pendingAt     DateTime? // 提问时刻；超过 PENDING_TTL_MS 就不再当回答接（隔半天的一句「开口鸭」是新话题）
   // ── 会话画像（2026-09-02，渠道卡「用户 / 群聊」真数与「在哪些群」列表）──
   // 此前这张表只在**对话轮**追加或绑账号时才写，只发斜杠命令的群根本没有行——「群会话」数一直偏低。
   // 现在每条入站消息都 touch 一次（lib/bot/conversation.ts touchConversation，router 单一咽喉）。
@@ -303,6 +310,8 @@ model Member {
   // 跨家不会共存；合成一列换来一条简单的唯一约束，两库行为一致，也不必再维护复合索引。
   // ⚠️ 不透明 ID 不许转小写（大小写敏感），见 lib/auth/oa.ts。
   oaIdentity     String?   @unique
+  // 云磁统一账号中心（accountID）全局唯一标识（平台 uid）
+  accountId      String?   @unique
   role           String    @default("owner") // owner | admin | editor | viewer
   status         String    @default("active") // active | suspended（停用成员：保留数据但禁止登录）
   // 平台超级管理员：**与 role 是两个正交的东西**。role 管的是「在自己租户里能干什么」，

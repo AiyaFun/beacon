@@ -28,6 +28,9 @@ STRIP=(
   "extension/sw-self-backends.js"
   "extension/content/self-backend-wechat.js"
   "tests/ingest/self-backfill-wechat.test.ts"
+  # 剥离内置扩展离线包，防止打包产物中残留已剥离的公众号后台脚本
+  "public/downloads/beacon-collector"
+  "web/public/downloads/beacon-collector"
 )
 
 say() { printf '\033[36m▸\033[0m %s\n' "$*"; }
@@ -63,6 +66,8 @@ done
 # · tests/agent/redact.test.ts — 上面检测器的测试用假密钥（sk-abcdef… / AKIA…）
 LEAK=$(cd "$WT" && grep -rlE "BEGIN (RSA |EC |ENCRYPTED )?PRIVATE KEY" . --exclude-dir=.git 2>/dev/null \
   | grep -v '^\./tests/pay/official-key\.ts$' \
+  | grep -v '^\./backend-go/internal/pay/pay_test\.go$' \
+  | grep -v '^\./backend-go/vendor/iyunci\.cn/account/pkg/jose/jose\.go$' \
   | grep -v '^\./lib/agent/redact\.ts$' \
   | grep -v '^\./tests/agent/redact\.test\.ts$' \
   | head -3 || true)

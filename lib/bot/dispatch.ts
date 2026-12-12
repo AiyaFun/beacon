@@ -2,7 +2,8 @@ import { prisma } from '../db';
 import { isExternalProvider } from './types';
 import { can } from '../rbac';
 import { oaIdentity, memberByOaIdentity, type OaProvider } from '../auth/oa';
-import { resolveAccount } from './accounts';
+import { resolveAccount, type AccountAsk } from './accounts';
+import { askAccount, type AskCtx } from './pending';
 import { beaconUrl, sendToChat } from './index';
 import type { InboundCtx } from './router';
 import type { ToolContext } from '../agent/tools';
@@ -48,7 +49,10 @@ const STATUS_LABEL: Record<string, string> = {
 /** 还没走到头的状态（可被 /终止）。与 lib/agent/run.ts 的 LIVE_STATUSES 同义，测试钉两边一致。 */
 const LIVE = ['queued', 'running', 'awaiting_confirm', 'waiting_browser', 'waiting_quota'] as const;
 
-type Dispatcher = { ok: true; ctx: ToolContext } | { ok: false; message: string };
+// 失败时带上 ask：那是「回一个账号名就能接着办」的那种失败（见 lib/bot/pending.ts）。
+// 少了它，2026-09-20 真机里的那条路就是死的——机器人问完「是哪个账号」，
+// 用户回「开口鸭」被当成了一条新选题。
+type Dispatcher = { ok: true; ctx: ToolContext } | { ok: false; message: string; ask?: AccountAsk };
 
 /**
  * 这条群消息背后是谁：OA 身份 → 在职成员 → 与本工作区同租户 → 有创作权限。
@@ -97,7 +101,8 @@ export async function resolveDispatcher(
     return { ok: false, message: `你的角色（${member.role}）没有派任务的权限，找管理员把你提为编辑或以上。` };
   }
   const acct = await resolveAccount(workspaceId, { boundId: boundAccountId });
-  if (!acct.ok) return { ok: false, message: acct.message };
+  // 身份三道闸都过了，只差「给哪个号干活」——这不是拒绝，是个可以当场答上来的问题
+  if (!acct.ok) return { ok: false, message: acct.message, ...(acct.choices ? { ask: acct } : {}) };
   return {
     ok: true,
     ctx: {
@@ -134,7 +139,13 @@ function runLink(runId: string): string {
 }
 
 /** /派 [卡名]：无参数列出可派的卡；有参数按名字匹配（不唯一就列候选，绝不猜）。 */
-export async function cmdDispatchPreset(workspaceId: string, ctx: InboundCtx, arg: string, boundAccountId: string | null): Promise<string> {
+export async function cmdDispatchPreset(
+  workspaceId: string,
+  ctx: InboundCtx,
+  arg: string,
+  boundAccountId: string | null,
+  ask: AskCtx | null = null,
+): Promise<string> {
   const chatRef = ctx.integrationId && ctx.chatId ? chatRefOf(ctx.provider ?? 'feishu', ctx.integrationId, ctx.chatId) : undefined;
   const presets = await prisma.taskPreset.findMany({
     where: { workspaceId, enabled: true },
@@ -165,7 +176,7 @@ export async function cmdDispatchPreset(workspaceId: string, ctx: InboundCtx, ar
   }
 
   const who = await resolveDispatcher(workspaceId, ctx, boundAccountId);
-  if (!who.ok) return who.message;
+  if (!who.ok) return who.ask ? askAccount(ask, who.ask) : who.message;
 
   const { dispatchPreset } = await import('../agent/preset');
   const r = await dispatchPreset(who.ctx, { presetId: hits[0].id, origin: 'preset', botChatRef: chatRef });
@@ -192,12 +203,13 @@ export async function cmdDispatchGoal(
   goal: string,
   boundAccountId: string | null,
   agent: DispatchAgent | null = null,
+  ask: AskCtx | null = null,
 ): Promise<string> {
   const g = goal.trim();
   if (!g) return '用法：/执行 你要它做的事。例：/执行 看看我最近三天的作品数据，挑出表现最差的一条分析原因';
 
   const who = await resolveDispatcher(workspaceId, ctx, boundAccountId);
-  if (!who.ok) return who.message;
+  if (!who.ok) return who.ask ? askAccount(ask, who.ask) : who.message;
 
   const chatRef = ctx.integrationId && ctx.chatId ? chatRefOf(ctx.provider ?? 'feishu', ctx.integrationId, ctx.chatId) : undefined;
   const { startAgentRun } = await import('../agent/run');

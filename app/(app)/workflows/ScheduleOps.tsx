@@ -42,6 +42,21 @@ function dayTitle(offset: number, dayKey: string, isEn: boolean): string {
   return base ? `${base} · ${dayKey.slice(5)}` : dayKey.slice(5);
 }
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function ScheduleOps({
   items,
   paused,
@@ -143,14 +158,14 @@ export function ScheduleOps({
                       <button
                         className="btn btn-sm btn-ghost"
                         disabled={pending}
-                        onClick={() => run(() => actSkipScheduleToday(o.scheduleId), isEn ? 'Skipped today' : '今天这次跳过了')}
+                        onClick={() => run(async () => (await goApp('workflows/schedules/skip-today', { id: o.scheduleId })) ?? (await actSkipScheduleToday(o.scheduleId)), isEn ? 'Skipped today' : '今天这次跳过了')}
                       >
                         {isEn ? 'Skip today' : '跳过今天'}
                       </button>
                       <button
                         className="btn btn-sm btn-ghost"
                         disabled={pending}
-                        onClick={() => run(() => actToggleSchedule(o.scheduleId, false), isEn ? 'Paused' : '已停用')}
+                        onClick={() => run(async () => (await goApp('workflows/schedules/toggle', { id: o.scheduleId, enabled: false })) ?? (await actToggleSchedule(o.scheduleId, false)), isEn ? 'Paused' : '已停用')}
                       >
                         {isEn ? 'Pause' : '停用'}
                       </button>
@@ -178,7 +193,7 @@ export function ScheduleOps({
                   {p.lastError && <span className="small muted">{p.lastError}</span>}
                 </span>
                 {!readOnly && (
-                  <button className="btn btn-sm" disabled={pending} onClick={() => run(() => actToggleSchedule(p.id, true), isEn ? 'Enabled' : '已重新启用')}>
+                  <button className="btn btn-sm" disabled={pending} onClick={() => run(async () => (await goApp('workflows/schedules/toggle', { id: p.id, enabled: true })) ?? (await actToggleSchedule(p.id, true)), isEn ? 'Enabled' : '已重新启用')}>
                     {isEn ? 'Enable' : '重新启用'}
                   </button>
                 )}

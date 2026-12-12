@@ -6,6 +6,7 @@ import { Card } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { WEIBO_MAX_CHARS } from '@/lib/publish/capability';
 import { actSavePublishCredential, actDeletePublishCredential, actTestPublishCredential } from './actions';
+import { goSettingsPost } from './go-api';
 
 export type CredView = {
   platform: string;
@@ -193,7 +194,7 @@ function ChannelRow({
             disabled={pending || !appId.trim() || !secret.trim()}
             onClick={() =>
               run(
-                () => actSavePublishCredential({ platform, appId, appSecret: secret, linkUrl }),
+                async () => (await goSettingsPost<{ ok: boolean; error?: string; detail?: string }>('/api/app/settings/keys/publish-credential/save', { platform, appId, appSecret: secret, linkUrl })) ?? await actSavePublishCredential({ platform, appId, appSecret: secret, linkUrl }),
                 isEn ? 'Saved' : '已保存',
               )
             }
@@ -211,14 +212,14 @@ function ChannelRow({
               <button
                 className="btn btn-sm"
                 disabled={pending}
-                onClick={() => run(() => actTestPublishCredential(platform), isEn ? 'Check completed' : '检查完成')}
+                onClick={() => run(async () => (await goSettingsPost<{ ok: boolean; error?: string; detail?: string }>('/api/app/settings/keys/publish-credential/test', { platform })) ?? await actTestPublishCredential(platform), isEn ? 'Check completed' : '检查完成')}
               >
                 {platform === 'weibo' ? (isEn ? 'Check Auth' : '查授权状态') : (isEn ? 'Test Connection' : '测试连通')}
               </button>
               <button
                 className="btn btn-sm btn-ghost"
                 disabled={pending}
-                onClick={() => run(() => actDeletePublishCredential(platform), isEn ? 'Deleted' : '已删除')}
+                onClick={() => run(async () => (await goSettingsPost<{ ok: boolean; error?: string; detail?: string }>('/api/app/settings/keys/publish-credential/delete', { platform })) ?? await actDeletePublishCredential(platform), isEn ? 'Deleted' : '已删除')}
               >
                 {isEn ? 'Delete' : '删除'}
               </button>

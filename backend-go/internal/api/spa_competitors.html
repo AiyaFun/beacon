@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>看同行 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border-top:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+</style></head><body><main>
+<h1>看同行</h1><p class="sub">样板页（Go SPA）：名单/热门作品/采集台账走 Go 读面，数据源状态与设置页竞对板同口径。加/删竞对、公众号导入已接 Go 会话端点；批量采集走服务端批次闸（不在页面直触发正式渠道）。此页不接管 /competitors 正式流量。</p>
+<div class="card">
+<b>添加同行账号</b>
+<div class="small muted">粘主页链接或填账号 ID；全局档案已存在则复用（别人采过的作品订阅后直接可见）。立即试采不在页面直触发真实渠道。</div>
+<div style="margin:6px 0"><input id="ca-url" placeholder="主页链接（自动识别平台与 ID）" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:6px"></div>
+<div style="margin:6px 0;display:flex;gap:6px"><input id="ca-handle" placeholder="账号 ID/handle" style="padding:6px;border:1px solid var(--line);border-radius:6px"><input id="ca-name" placeholder="名字（留空用 ID）" style="padding:6px;border:1px solid var(--line);border-radius:6px"><input id="ca-label" placeholder="备注（可选）" style="padding:6px;border:1px solid var(--line);border-radius:6px"></div>
+<div><button id="ca-add">添加订阅</button> <button id="ca-crawl">批量采集（闸门）</button> <span class="small muted" id="ca-out"></span></div>
+</div>
+<div class="card">
+<b>公众号文章导入</b>
+<div class="small muted">选已订阅的公众号竞对，导文章（每批 ≤50，只导内容不导指标，走与插件回传同一入库口径）。</div>
+<div style="margin:6px 0"><select id="ci-comp"></select></div>
+<div style="margin:6px 0"><textarea id="ci-json" rows="4" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:6px" placeholder='JSON 数组：[{"platformItemId":"…","title":"…","url":"…"}]'></textarea></div>
+<div><button id="ci-go">导入这一批</button> <span class="small muted" id="ci-out"></span></div>
+</div>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+const SRC={server:'服务端通道',plugin:'插件采集',none:'暂无通道'};
+async function post(path,body){ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json().catch(()=>({})); }
+document.getElementById('ca-add').onclick=async()=>{ const out=document.getElementById('ca-out'); const url=document.getElementById('ca-url').value.trim(); const handle=url||document.getElementById('ca-handle').value.trim(); const d=await post('/api/app/competitors/add',{platform:'',handle,name:document.getElementById('ca-name').value.trim(),label:document.getElementById('ca-label').value.trim()||undefined}); out.textContent=d.ok?('已添加：'+(d.note||'已订阅')):(d.error||'失败'); if(d.ok)load(); };
+document.getElementById('ca-crawl').onclick=async()=>{ const d=await post('/api/app/competitors/crawl',{}); document.getElementById('ca-out').textContent=d.error||'已提交'; };
+document.getElementById('ci-go').onclick=async()=>{ const out=document.getElementById('ci-out'); let posts; try{ posts=JSON.parse(document.getElementById('ci-json').value); }catch(e){ out.textContent='JSON 解析失败'; return; } const d=await post('/api/app/competitors/import-wechat',{competitorId:document.getElementById('ci-comp').value,posts}); out.textContent=d.ok?('已导入 '+d.imported+' 篇到 '+esc(d.competitor||'')):(d.error||'失败'); if(d.ok)load(); };
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/competitors/overview'+location.search); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='';
+  if(d.droppedFilter)h+='<div class="card small">「'+esc(d.droppedFilter)+'」上已经没有在监控的账号了，已自动退回「全部平台」。</div>';
+  const ci=document.getElementById('ci-comp');ci.innerHTML=d.accounts.filter(x=>x.platform==='wechat').map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('')||'<option value="">（无公众号竞对）</option>';
+h+='<div class="card"><b>监控账号</b>'+(d.accounts.length?d.accounts.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="badge">'+esc(x.platform)+'</span><span class="badge">'+(SRC[d.sourceStatus[x.platform]]||d.sourceStatus[x.platform])+'</span><div class="small muted">@'+esc(x.handle)+' · 粉丝 '+x.followers+' · 在库 '+x.postsCount+' 条 · 近7天 '+x.weekPosts+' 条'+(x.lastCrawledAt?' · 上次采集 '+esc(String(x.lastCrawledAt).slice(0,16).replace('T',' ')):' · 还没采集过')+' <button data-rm="'+x.watchId+'">取消监控</button></div></div>').join(''):'<p class="muted">还没有监控任何竞对（添加入口在正式页）。</p>')+'<div class="small muted">插件可采账号 '+d.collectableCount+' 个 · 公众号账号 '+d.wechatAccounts.length+' 个（导入入口在正式页）。</div></div>';
+  h+='<div class="card"><b>热门作品（互动总量前 50）</b>'+(d.topPosts.length?d.topPosts.map(p=>'<div class="item"><b>'+esc(p.competitorName)+'</b> <span class="badge">'+esc(p.platform)+'</span> '+esc(p.title)+'<div class="small muted">'+(p.heat!=null?'互动 '+Math.round(p.heat):'互动未知（排在最后，不当 0）')+(p.url?' · <a href="'+esc(p.url)+'" target="_blank" rel="noreferrer">原帖</a>':'')+'</div></div>').join(''):'<p class="muted">暂无作品。</p>')+'</div>';
+  h+='<div class="card"><b>采集台账（竞对 · 最近 30 批）</b>'+(d.collectionRuns.length?d.collectionRuns.map(x=>'<div class="item small">'+esc(x.targetName)+' <span class="badge">'+esc(x.platform)+'</span><span class="badge">'+esc(x.channel)+'</span> '+esc(String(x.ranAt||'').slice(0,16).replace('T',' '))+' · 收到 '+x.items+'（新 '+x.created+'/更新 '+x.updated+'）'+(x.note?' · <span class="err">'+esc(x.note)+'</span>':'')+'</div>').join(''):'<p class="muted">暂无台账。</p>')+'</div>';
+  h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。这些在正式页可用，本样板只读。</div>';
+  box.innerHTML=h;
+}
+document.addEventListener('click',async e=>{ const b=e.target.closest('[data-rm]'); if(!b)return; const d=await post('/api/app/competitors/remove',{watchItemId:b.dataset.rm}); if(d.ok)load(); else alert(d.error||'取消失败'); });
+load();
+</script></main><script>window.__EN_DICT__={"全部平台": "All Platforms", "粉丝": "Followers", "平台": "Platform", "账号 ID": "Account ID", "添加对标": "Add Competitor", "添加同行账号": "Add Competitor", "监控账号": "Monitored Accounts", "取消监控": "Stop watching", "还没采集过": "Not collected yet", "近7天": "Past 7 Days", "加载中…": "Loading…", "采集全部": "Collect All", "采集中…": "Collecting…", "管理": "Manage", "移除": "Remove", "已更新": "Updated", "待更新": "Stale", "关键变化": "Key Changes", "播放量": "Views", "点赞": "Likes", "评论": "Comments", "收藏": "Saves", "转发": "Shares", "导出 CSV": "Export CSV", "排名": "Rank", "操作": "Action", "看同行": "Competitor Radar"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

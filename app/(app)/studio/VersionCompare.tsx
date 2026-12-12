@@ -23,6 +23,21 @@ export type CompareVersion = {
   timeLabel: string;
 };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function VersionCompare({ versions, draftId }: { versions: CompareVersion[]; draftId?: string }) {
   const { lang } = useI18n();
   const router = useRouter();
@@ -145,7 +160,7 @@ export function VersionCompare({ versions, draftId }: { versions: CompareVersion
                       onClick={() => {
                         setErr('');
                         start(async () => {
-                          const r = await actRestoreDraftVersion(draftId, a.seq);
+                          const r = (await goApp('studio/restore-version', { draftId, seq: a.seq })) ?? (await actRestoreDraftVersion(draftId, a.seq));
                           if (!r.ok) { setErr(r.error ?? (lang === 'en' ? 'Rollback failed' : '没能回滚')); return; }
                           setOpen(false);
                           router.refresh();

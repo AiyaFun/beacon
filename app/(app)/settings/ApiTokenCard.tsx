@@ -27,10 +27,35 @@ export function ApiTokenCard({ rows, siteUrl }: { rows: TokenRow[]; siteUrl: str
   const [fresh, setFresh] = useState<{ token: string; label: string } | null>(null);
   const [err, setErr] = useState('');
 
+  // Go 迁移（api-token 域）：配 NEXT_PUBLIC_BEACON_GO_API 走 Go REST，失败/未配回退原 Server Action（同 NotificationBell 双路）。
+  async function issueViaGo(): Promise<{ ok: boolean; token?: string; label?: string; error?: string } | null> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/settings/api-tokens`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ label }),
+      });
+      if (!res.ok && res.status !== 200) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+  async function revokeViaGo(id: string): Promise<boolean> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return false;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/settings/api-tokens/revoke`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      return res.ok;
+    } catch { return false; }
+  }
+
   function issue() {
     setErr('');
     start(async () => {
-      const r = await actIssueApiToken(label);
+      const r = (await issueViaGo()) ?? await actIssueApiToken(label);
       if (!r.ok) { setErr(r.error ?? (isEn ? 'Failed to issue token' : '签发失败')); return; }
       setFresh({ token: r.token!, label: r.label! });
       setLabel('');
@@ -146,7 +171,7 @@ export function ApiTokenCard({ rows, siteUrl }: { rows: TokenRow[]; siteUrl: str
                 onClick={() => {
                   if (!window.confirm(isEn ? `Revoke "${r.label}"? Programs using it will immediately lose access.` : `收回「${r.label}」？用它的程序会立刻调不动。`)) return;
                   start(async () => {
-                    await actRevokeApiToken(r.id);
+                    if (!(await revokeViaGo(r.id))) await actRevokeApiToken(r.id);
                     router.refresh();
                   });
                 }}

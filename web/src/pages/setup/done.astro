@@ -1,0 +1,19 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="装机完成 · 烽火台">
+  <div style="max-width: 760px; margin: 40px auto; padding: 24px;">
+    <div className="card" style="padding: 24px;">
+      <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 8px;">✅ 初始化完成</h2>
+      <p className="small muted" style="margin-bottom: 24px;">
+        工作区已经建好，你是这台机器的管理员，登录态已经生效。
+      </p>
+
+      <div style="margin-top: 24px; display: flex; gap: 12px;">
+        <a href="/" className="btn btn-primary">进入工作台 →</a>
+        <a href="/extension" className="btn">下载采集助手</a>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

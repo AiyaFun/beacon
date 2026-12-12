@@ -44,6 +44,20 @@ const STATUS_EN: Record<string, { label: string; cls: string; hint: string }> = 
 const ORIGIN_ZH: Record<string, string> = { agent: 'AI 派的', schedule: '定时派的', user: '你派的' };
 const ORIGIN_EN: Record<string, string> = { agent: 'Dispatched by AI', schedule: 'Scheduled', user: 'Dispatched by you' };
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function BrowserTasks({ rows, readOnly }: { rows: TaskRow[]; readOnly: boolean }) {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -108,7 +122,7 @@ export function BrowserTasks({ rows, readOnly }: { rows: TaskRow[]; readOnly: bo
                   disabled={pending}
                   onClick={() =>
                     start(async () => {
-                      const res = await actCancelBrowserTask(r.id);
+                      const res = (await goApp('extension/tasks/cancel', { taskId: r.id })) ?? await actCancelBrowserTask(r.id);
                       if (!res.ok) { setErr(res.error ?? (isEn ? 'Failed to cancel' : '取消失败')); return; }
                       setErr('');
                       router.refresh();

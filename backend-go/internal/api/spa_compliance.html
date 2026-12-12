@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>合规中心 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.badge.red{background:#fee2e2;color:var(--err)}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+textarea{width:100%;min-height:110px;padding:10px;border:1px solid var(--line);border-radius:8px;font:13.5px/1.7 inherit}
+input,select{padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+</style></head><body><main>
+<h1>合规中心</h1><p class="sub">样板页（Go SPA）：词库/检测/自定义词/误报反馈走 Go 会话端点（本地词库扫描与正式页同口径）。LLM 语义复检与命中改写未迁，检测结果会如实标注。此页不接管 /compliance 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+let D=null;
+async function post(path,body){ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(!r.data.ok)alert(r.data.error||('失败 '+r.status)); await load(); }
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/compliance/overview'); D=r.data;
+  if(!D.ok){ box.innerHTML='<div class="card err">'+esc(D.error||'加载失败')+'</div>'; return; }
+  let h='<div class="card">'+D.tiers.map(t=>'<span class="badge">'+esc(t.name)+' '+t.count+'</span>').join('')+'<div class="small muted" style="margin-top:6px">AIGC 标识义务提醒：依据《人工智能生成合成内容标识办法》，AI 生成或合成的内容需显著声明「本内容由 AI 生成」，并保留必要的隐式元数据标识。</div></div>';
+  h+='<div class="card"><b>实时检测</b><div style="margin:8px 0"><select id="pf"><option value="douyin">抖音</option><option value="xiaohongshu">小红书</option><option value="wechat">公众号</option><option value="bilibili">B站</option><option value="shipinhao">视频号</option><option value="weibo">微博</option><option value="kuaishou">快手</option><option value="zhihu">知乎</option></select> <select id="draft"><option value="">（临时文本，不落历史）</option>'+D.drafts.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.title)+'</option>').join('')+'</select></div><textarea id="txt" placeholder="把要发的文案贴进来…"></textarea><div style="margin-top:6px"><button class="btn primary" id="check">开始合规体检</button> <span class="small muted">语义复检未迁：本地词库命中之外不做 AI 判断，结果里 semantic 为空即表示未做。</span></div><div id="res"></div></div>';
+  h+='<div class="card"><b>自定义词</b><div style="margin:8px 0"><input id="nw" placeholder="新词"/> <select id="na"><option value="warn">提醒</option><option value="block">拦截</option><option value="suggest">建议</option></select> <button class="btn" id="addw">添加</button></div>'+(D.customWords.length?D.customWords.map(wd=>'<div class="item small"><b>'+esc(wd.word)+'</b> <span class="badge">'+esc(wd.action)+'</span>'+(wd.enabled?'':'<span class="badge">已停用</span>')+' <button class="btn" data-tg="'+esc(wd.id)+'">'+(wd.enabled?'停用':'启用')+'</button> <button class="btn" data-rm="'+esc(wd.id)+'">删除</button></div>').join(''):'<p class="muted">暂无自定义词。</p>')+'</div>';
+  h+='<div class="card"><b>误报反馈</b>'+(D.feedback.length?D.feedback.map(f=>'<div class="item small"><b>'+esc(f.word)+'</b> <span class="badge">'+esc(f.status)+'</span><div>'+esc(f.reason)+'</div><div class="muted">'+esc(f.context)+'</div>'+(D.canResolve&&f.status==='pending'?'<button class="btn" data-rs="'+esc(f.id)+'" data-v="accepted">接受（确为误报）</button> <button class="btn" data-rs="'+esc(f.id)+'" data-v="rejected">驳回</button>':'')+'</div>').join(''):'<p class="muted">暂无反馈。检测结果里可对命中词提交误报反馈。</p>')+'</div>';
+  h+='<div class="card"><b>词库分级</b>'+D.tiers.map(t=>'<div class="item small"><b>'+esc(t.name)+'</b>（'+t.count+'）<div class="muted">'+esc(t.desc)+'</div></div>').join('')+'</div>';
+  h+='<div class="card small muted">未迁：'+D.unmigrated.map(esc).join('；')+'。</div>';
+  box.innerHTML=h;
+  document.getElementById('check').onclick=async()=>{
+    const txt=document.getElementById('txt').value, pf=document.getElementById('pf').value, did=document.getElementById('draft').value;
+    const r=await j('/api/app/compliance/check',{method:'POST',body:JSON.stringify({text:txt,platform:pf,draftId:did||undefined})});
+    const res=document.getElementById('res');
+    if(!r.data.ok){ res.innerHTML='<p class="err small">'+esc(r.data.error||'检测失败')+'</p>'; return; }
+    const d=r.data;
+    res.innerHTML='<div class="item"><b>风险：'+esc(d.riskLevel)+'</b>'+(d.redline?' <span class="badge red">命中法律红线</span>':'')+(d.semantic?'<span class="small muted"> · 语义复检：'+(d.semantic.hits.length?d.semantic.hits.map(sh=>'<div class="small">「'+esc(sh.snippet)+'」 '+esc(sh.reason)+' · '+esc(sh.action)+' · 建议：'+esc(sh.suggestion)+'</div>').join(''):'无额外发现')+(d.semantic.mocked?'（估算/未接真模型）':'')+'</span>':'<span class="small muted"> · 语义复检：未做（无可用模型渠道，不假判）</span>')+' <button class="btn" id="rw">AI 改写规避</button><span class="small" id="rw-out"></span>'+(d.hits.length?d.hits.map(ht=>'<div class="small">「'+esc(ht.word)+'」 '+esc(ht.tier)+' · '+esc(ht.action)+(ht.suggestion?' · 建议：'+esc(ht.suggestion):'')+' <button class="btn" data-fb="'+esc(ht.word)+'" data-tier="'+esc(ht.tier)+'">报误报</button></div>').join(''):'<div class="small ok">词库未命中。</div>')+'</div>';
+
+    const rwb=document.getElementById('rw'); if(rwb) rwb.onclick=async()=>{ const o=document.getElementById('rw-out'); o.textContent='改写中…'; const rr=await j('/api/app/compliance/rewrite',{method:'POST',body:JSON.stringify({text:txt,platform:pf})}); if(!rr.data.ok){ o.textContent=rr.data.error||'改写失败（无渠道如实报错）'; return; } o.textContent=''; document.getElementById('txt').value=rr.data.rewritten; res.innerHTML+='<div class="item small">改写版已填回输入框'+(rr.data.mocked?'（估算/未接真模型）':'')+'，复检风险：'+esc(rr.data.check.riskLevel)+'</div>'; };
+    res.querySelectorAll('[data-fb]').forEach(b=>b.onclick=async()=>{ const reason=prompt('为什么觉得是误报？'); if(!reason)return; await post('/api/app/compliance/feedback/submit',{word:b.dataset.fb,tier:b.dataset.tier,context:txt.slice(0,200),reason}); });
+  };
+  const draftSel=document.getElementById('draft');
+  draftSel.onchange=()=>{ const d=D.drafts.find(x=>x.id===draftSel.value); if(d)document.getElementById('txt').value=d.content||''; };
+  document.getElementById('addw').onclick=async()=>{ const w=document.getElementById('nw').value.trim(); if(!w)return; await post('/api/app/compliance/words/add',{word:w,action:document.getElementById('na').value}); };
+  box.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>post('/api/app/compliance/words/toggle',{id:b.dataset.tg}));
+  box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>post('/api/app/compliance/words/remove',{id:b.dataset.rm}));
+  box.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>post('/api/app/compliance/feedback/resolve',{id:b.dataset.rs,verdict:b.dataset.v}));
+}
+load();
+</script></main><script>window.__EN_DICT__={"改写中…": "Rewriting…", "AI 改写": "AI Rewrite", "建议": "Suggest", "添加": "Add", "停用": "Disable", "启用": "Enable", "删除": "Delete", "法律红线": "Legal Redlines", "自定义": "Custom", "误报反馈": "False Positive Feedback", "驳回": "Dismiss", "开始合规体检": "Run Compliance Check", "正在体检…": "Checking…", "通过 · 未发现违规": "Pass · No violations found", "法律级": "Legal", "平台级": "Platform", "行业级": "Industry", "全平台": "All platforms", "词条": "Term", "动作": "Action", "添加中…": "Adding…", "添加失败": "Failed to add", "删除失败": "Failed to delete", "切换失败": "Failed to toggle", "禁用": "Block", "警告": "Warn", "平台规范": "Platform Rules", "行业规则": "Industry Rules", "AIGC 标识义务提醒：": "AIGC Labeling Obligation Reminder (CAC Regulatory Standard)", "加载中…": "Loading…", "等待合规体检": "Ready to check", "只读预览": "Read-only preview", "用这一版": "Use this version"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

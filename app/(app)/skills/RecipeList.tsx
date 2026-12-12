@@ -55,6 +55,21 @@ const STATUS: Record<string, { text: string; textEn: string; cls: string; hint: 
   },
 };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function RecipeList({ items, readOnly, canRun }: { items: RecipeView[]; readOnly: boolean; canRun: boolean }) {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -77,7 +92,7 @@ export function RecipeList({ items, readOnly, canRun }: { items: RecipeView[]; r
   function remove(id: string) {
     setMsg(null);
     start(async () => {
-      const res = await actDeleteRecipe(id);
+      const res = (await goApp('skills/recipes/delete', { id })) ?? (await actDeleteRecipe(id));
       if (!res.ok) setMsg({ id, text: res.error ?? (isEn ? 'Failed to delete' : '删不掉'), ok: false });
       else router.refresh();
     });

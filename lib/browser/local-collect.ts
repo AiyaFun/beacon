@@ -199,6 +199,10 @@ export type LoginHelpCtx = {
 /** 等用户扫码的预算。改它必须同时改 lib/agent/tools.ts 里 dispatch_browser_task 的 timeoutMs。 */
 export const LOGIN_WAIT_BUDGET_MS = 5 * 60_000;
 const LOGIN_POLL_MS = 4000;
+/** 登录墙要连续几轮都不在了才回目标页复判（单轮会被页面自己刷新的那一瞬间骗过去）。 */
+const LOGIN_CLEAR_STREAK = 2;
+/** 一次等待里最多回目标页复判几次；用完就只原地看，保证不会变回「隔几秒刷他一次」。 */
+const LOGIN_MAX_RECHECKS = 6;
 
 /**
  * 截图压到机器人能收的大小；拍不了就不拍（求助照发，只是没图）。
@@ -221,8 +225,17 @@ async function shotOf(page: { screenshot: (o: Record<string, unknown>) => Promis
 /**
  * 把那一页发给他，然后等他登录。返回 true = 已登录，可以接着采。
  * 绝不抛：求助或截图失败都只是「没等到」，按原来的登录墙错误走。
+ *
+ * 【等的时候绝不隔几秒把页面导航一次】2026-09-20 真机（小红书创作服务平台，桌面执行器那条路）：
+ * 用户正在填手机号，页面「马上又刷新了一次」。原先每轮都 goto 回目标页再判——目标页又跳回登录页，
+ * 等于每 4 秒把他填到一半的表单冲掉一次；二维码也是 4 秒一换，刚私聊发出去的那张截图，
+ * 送到时码已经不是页面上在等的那个了。这一页是请他来登录的，登录期间只许看。
+ *
+ * 现在每轮只**原地**判一眼（登完之后站点要么把他带走、要么原地刷新，原地都看得出来）；
+ * 连续 LOGIN_CLEAR_STREAK 轮墙都不在了，才回目标页复判一次，且复判有次数上限。
+ * 与 executor.rs 的 wait_until_logged_in 同一口径。导出只为了让测试能拿一张假页面来跑它。
  */
-async function askAndWaitForLogin(
+export async function askAndWaitForLogin(
   // 结构化类型而不是 import playwright 的 Page：这个文件里 playwright 是**动态 import** 的
   //（整机包里才有 playwright-core，SaaS 上连装都没装），顶上不能有它的类型引用
   page: {
@@ -251,15 +264,29 @@ async function askAndWaitForLogin(
     // 通知发不出去也照样等：人可能就在机器前面
   }
   const rounds = Math.max(1, Math.floor(LOGIN_WAIT_BUDGET_MS / LOGIN_POLL_MS));
-  for (let i = 0; i < rounds; i += 1) {
+  // 轮数之外再卡一道墙钟：复判那几次 goto 各要几秒到二十秒，只数轮数会把预算撑破
+  //（预算与 dispatch_browser_task 的 timeoutMs 是一对，见上面 ③）
+  const deadline = Date.now() + LOGIN_WAIT_BUDGET_MS;
+  let clearStreak = 0;
+  let rechecks = 0;
+  for (let i = 0; i < rounds && Date.now() < deadline; i += 1) {
     await page.waitForTimeout(LOGIN_POLL_MS);
     try {
-      // 登录成功后站点多半把他带去别处，每轮都回到目标页再判（与 executor.rs 同一口径）
+      // 原地判：不导航、不刷新
+      if (await stillWalled()) { clearStreak = 0; continue; }
+      clearStreak += 1;
+      // 页面自己刷新的那一瞬间正文是空的，单看一轮会把它当成「登上了」
+      if (clearStreak < LOGIN_CLEAR_STREAK || rechecks >= LOGIN_MAX_RECHECKS) continue;
+      clearStreak = 0;
+      rechecks += 1;
+      // 墙不在了：这时才回目标页——他多半被站点带去了首页，要采的不是那一页
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
-      await page.waitForTimeout(1200);
+      // 没登上的话目标页会整页跳回登录页，而跳转常发生在加载完之后：多等一会儿再判
+      await page.waitForTimeout(2500);
       if (!(await stillWalled())) return true;
     } catch {
       // 这一轮没判成（页面正在跳转），下一轮再说
+      clearStreak = 0;
     }
   }
   return false;
@@ -489,9 +516,12 @@ export async function collectBackendLocal(cdpUrl: string, platform: string, opts
       if (!probe.known) return { ok: false, error: `打开 ${entry.label} 后被带到了一个不认识的页面（${page.url().slice(0, 120)}），没法读数` };
       if (probe.login) {
         // 后台这条路最常撞登录墙，也最值得等：扫完码这次就能把完播率、粉丝画像读回来。
-        // 每轮重判前要**重新注入**探针脚本——页面导航过一次，上一轮注入的东西没了。
+        // 重判前探针脚本要在这份文档里：页面跳过一次，上一份文档里注入的东西就没了；
+        // 但**同一份文档不能注第二遍**（common.js 顶层有 const，重复声明会抛）——现在是原地判，
+        // 同一份文档会被问很多轮，所以先看探针还在不在。
         const cleared = await askAndWaitForLogin(page, entry.url, opts.help, async () => {
-          await inject();
+          const has = await page.evaluate(`typeof globalThis.__beaconBackendProbe === 'function'`);
+          if (!has) await inject();
           probe = await page.evaluate(BACKEND_PROBE_FN) as typeof probe;
           return probe.login;
         });

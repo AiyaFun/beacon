@@ -15,6 +15,20 @@ const ROLE_LABEL_EN: Record<Role, string> = {
 
 // 单个成员的操作条：改角色 / 停用恢复 / 移除。
 // locked=true 时（owner 或自己）只展示角色，不给任何入口——边界在 actions 里也再拦一次。
+
+  async function goMembers(path: string, body: unknown): Promise<{ ok: boolean; error?: string; token?: string; url?: string; memberName?: string; message?: string } | null> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/members/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 401 || res.status === 403) return await res.json();
+      return res.ok ? await res.json() : null;
+    } catch { return null; }
+  }
+
 export function MemberRow({
   id,
   name,
@@ -71,7 +85,7 @@ export function MemberRow({
         style={{ width: 'auto' }}
         value={role}
         disabled={pending}
-        onChange={(e) => run(() => actChangeRole(id, e.target.value))}
+        onChange={(e) => run(async () => (await goMembers('role', { memberId: id, role: e.target.value })) ?? actChangeRole(id, e.target.value))}
       >
         {roles.map((r) => (
           <option key={r} value={r}>{lang === 'en' ? ROLE_LABEL_EN[r] : ROLE_LABEL[r]}</option>
@@ -87,7 +101,7 @@ export function MemberRow({
           onClick={() =>
             start(async () => {
               setMsg(''); setLink('');
-              const r = await actIssueLoginLink(id);
+              const r = (await goMembers('login-link', { memberId: id })) ?? await actIssueLoginLink(id);
               if (!r.ok) { setMsg(r.error ?? (lang === 'en' ? 'Generation failed' : '生成失败')); return; }
               setLink(r.url ?? '');
             })
@@ -102,7 +116,7 @@ export function MemberRow({
           disabled={pending}
           onClick={() =>
             run(
-              () => actSetMemberStatus(id, 'suspended'),
+              async () => (await goMembers('status', { memberId: id, status: 'suspended' })) ?? actSetMemberStatus(id, 'suspended'),
               lang === 'en'
                 ? `Suspend "${name}"? Active login sessions will expire immediately, data will be preserved.`
                 : `确认停用「${name}」？其登录会话会立即失效，数据保留。`,
@@ -112,7 +126,7 @@ export function MemberRow({
           {lang === 'en' ? 'Suspend' : '停用'}
         </button>
       ) : (
-        <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => actSetMemberStatus(id, 'active'))}>
+        <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(async () => (await goMembers('status', { memberId: id, status: 'active' })) ?? actSetMemberStatus(id, 'active'))}>
           {lang === 'en' ? 'Activate' : '恢复'}
         </button>
       )}
@@ -122,7 +136,7 @@ export function MemberRow({
         disabled={pending}
         onClick={() =>
           run(
-            () => actRemoveMember(id),
+            async () => (await goMembers('remove', { memberId: id })) ?? actRemoveMember(id),
             lang === 'en'
               ? `Remove "${name}"? This member will lose all workspace access. This action cannot be undone.`
               : `确认移除「${name}」？该成员将失去本工作区的全部访问权，此操作不可撤销。`,

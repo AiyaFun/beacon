@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>消息渠道 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:960px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}.row:last-child{border-bottom:0}
+.nm{font-weight:600}.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}.warn{color:var(--warn)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;white-space:nowrap}
+.btn{display:inline-block;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;margin:2px 2px 2px 0}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.stat b{font-size:22px;display:block}
+.chip{display:inline-block;padding:0 7px;border-radius:6px;background:#f5f0e8;font-size:12px;margin:1px 2px}
+input,select,textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;margin:2px 0 8px}
+label{font-size:13px;font-weight:600;display:block;margin-top:6px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:4px 0}.chk input{width:auto;margin-top:4px}
+code{background:#f5f0e8;padding:1px 6px;border-radius:6px;font-size:12px;word-break:break-all}
+.steps{font-size:12.5px;color:var(--mut);margin:6px 0;padding-left:18px}
+</style></head><body><main>
+<h1>消息渠道</h1><p class="sub">样板页（Go SPA）：机器人完整编辑表单（接入向导 / 推送与命令逐项开关 / 智能体切换 / 会话同步）。凭据只回有无 + 掩码，保存走既有端点；测试发送默认闸门关闭，绝不向正式群真发。此页不接管 /notifications 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<div id="formbox"></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box'), formbox=document.getElementById('formbox');
+const PROVIDERS=[['feishu','飞书 / Lark','自建应用（双向全能） / 群 Webhook（仅出站）'],['dingtalk','钉钉','群自定义机器人 Webhook（支持 HMAC 加签）'],['wecom','企业微信','群自定义机器人 Webhook（支持图文/Markdown）'],['wechat','微信','官方 iLink 机器人 · 扫码绑定后直接对话（只答不推）'],['wechat_kf','微信客服（企业微信）','微信用户扫客服码对话（只答不推）'],['wecom_aibot','企微智能机器人','长连接 · 群里/私聊 @它对话（只答不推）'],['telegram','Telegram','Bot API 推送（仅出站）'],['slack','Slack','Incoming Webhooks（仅出站）']];
+const REPLY_ONLY={wechat:1,wechat_kf:1,wecom_aibot:1};
+const EVENTS=[['daily_recommend','每日选题推荐','每天推荐生成后，把今日 Top 选题推到群'],['hot_ready','热点刷新','热榜聚类后推送新上榜热点（最多 5 条，两小时内不重复）'],['compliance_alert','合规拦截告警','内容被合规红线拦截时即时告警'],['learning_summary','学习小结','记忆优化后推送学到了什么'],['performance_alert','爆款/异常预警','发布后数据增速显著偏离基线时提醒'],['review_ready','AI 复盘就绪','单篇/周度复盘生成后推送要点'],['plan_expiry','到期与续费提醒','到期前 7、3、1 天与当天各提醒一次'],['agent_done','定时智能体跑完','定时计划跑完后把结果推到群']];
+const COMMANDS=[['chat','群内对话','@机器人 / /问','带人设与真实数据回答，多轮上下文','会消耗 AI 额度'],['analyze','账号体检','/分析','近 30 天数据与诊断发到群里','会把粉丝数、播放量发到群里'],['clip','文章剪藏','发链接/正文 / /存','抓正文存档出摘要要点','会由服务器访问该链接并存下正文'],['topic','收录选题','直接发短文本 / /选题','收录成选题候选（不发布）',''],['crawl','竞对监控','发主页链接 / /采集','加入监控并试采一次',''],['hot','查热榜','/热点','返回当前热榜 Top8',''],['optimize','记忆优化','/优化','触发记忆学习优化并回小结',''],['account','切换账号','/账号','查看/切换本群创作者账号','会列出工作区里的账号名'],['dispatch','派任务','/派 · /执行 · /任务 · /终止','派给 AI 执行器真去干（仅绑定身份成员）','会真实执行并消耗 AI 额度；发布/长期记忆仍须网页确认']];
+let DATA=null, editing=null;
+const fmtT=s=>s?esc(String(s).slice(0,16).replace('T',' ')):'—';
+async function load(){
+  const me=await j('/api/app/me');
+  if(me.status===401){ location.replace('/login?next='+encodeURIComponent(location.pathname)); return; }
+  const r=await j('/api/app/notifications/channels');
+  if(!r.data.ok){ box.innerHTML='<p class="err">'+esc(r.data.error||'加载失败')+'</p>'; return; }
+  DATA=r.data; const d=DATA;
+  let h='<div class="grid"><div class="card stat">已配置机器人<b>'+d.stats.configured+'</b></div><div class="card stat">启用中<b>'+d.stats.active+'</b></div></div>';
+  h+='<div class="card"><div class="row"><span class="nm">机器人接入（完整编辑表单）</span><button class="btn primary" id="btn-new">+ 新建机器人</button></div>';
+  h+='<p class="small muted">出站推送：选题/热点/合规/学习小结推到群。入站：群里发链接收录、发命令驱动内容引擎（全程过合规、不自动发布）。只答不推的渠道（微信/微信客服/企微智能机器人）没有定时推送开关，硬给会每天假报错。</p>';
+  if(!d.bots.length) h+='<p class="small">还没有机器人。点「新建机器人」，按向导贴 Webhook 或自建应用凭据即可。</p>';
+  for(const b of d.bots){
+    h+='<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="border:0;padding:2px 0"><span class="nm">'+esc(b.label||b.provider)+' <span class="badge">'+esc(b.provider)+'</span></span><span class="badge" style="color:'+(b.enabled?'var(--ok)':'var(--mut)')+'">'+(b.enabled?'启用中':'已停用')+'</span></div>';
+    h+='<p class="small muted" style="margin:2px 0">推送时间 '+esc(b.pushSchedule||'09:00')+' · 推送事件 '+((b.pushEvents||[]).join('、')||'默认')+' · 群命令 '+((b.allowCommands||[]).join('、')||'未配置（默认全开）')+' · 智能体 '+esc(b.agentTemplateId||'通用运营助手')+'</p>';
+    h+='<p class="small muted" style="margin:2px 0">密钥：'+(b.hasAppSecret?'应用密钥已配（'+esc(b.maskedAppSecret)+'）':'应用密钥未配')+' · '+(b.webhookUrl?'Webhook 已配':'无 Webhook')+' · 最近收到 '+fmtT(b.lastInboundAt)+' · 最近发出 '+fmtT(b.lastOutboundAt)+(b.lastError?' · <span class="err">最近错误：'+esc(b.lastError)+'</span>':'')+'</p>';
+    const chats=b.chats||[];
+    if(chats.length){ h+='<p class="small" style="margin:2px 0">会话画像（'+chats.length+'）：</p>'; for(const c of chats.slice(0,20)){ h+='<span class="chip">'+esc(c.chatName||c.chatId)+' · '+esc(c.chatType)+' · '+c.msgCount+' 条'+(c.accountName?' · 号:'+esc(c.accountName):'')+'</span>'; } }
+    h+='<p><button class="btn" data-edit="'+esc(b.id)+'">编辑（凭据/推送/命令/智能体）</button> <button class="btn" data-toggle="'+esc(b.id)+'" data-on="'+(b.enabled?0:1)+'">'+(b.enabled?'停用':'启用')+'</button> <button class="btn" data-diag="'+esc(b.id)+'">体检</button> <button class="btn" data-sync="'+esc(b.id)+'">同步会话</button> <button class="btn" data-test="'+esc(b.id)+'">测试发送（闸门）</button> <button class="btn" data-del="'+esc(b.id)+'">删除</button></p><div class="small" id="act-'+esc(b.id)+'"></div></div>';
+  }
+  h+='</div>';
+  box.innerHTML=h;
+  document.getElementById('btn-new').onclick=()=>openForm(null);
+  box.querySelectorAll('[data-edit]').forEach(x=>x.onclick=()=>openForm(DATA.bots.find(b=>b.id===x.dataset.edit)));
+  box.querySelectorAll('[data-toggle]').forEach(x=>x.onclick=async()=>{ const r=await j('/api/app/settings/bots/toggle',{method:'POST',body:JSON.stringify({id:x.dataset.toggle,enabled:x.dataset.on==='1'})}); if(r.data.ok)load(); else alert(r.data.error||'操作失败'); });
+  box.querySelectorAll('[data-del]').forEach(x=>x.onclick=async()=>{ if(!confirm('删除这个机器人接入？'))return; const r=await j('/api/app/settings/bots/delete',{method:'POST',body:JSON.stringify({id:x.dataset.del})}); if(r.data.ok)load(); else alert(r.data.error||'删除失败'); });
+  box.querySelectorAll('[data-diag]').forEach(x=>x.onclick=()=>act(x.dataset.diag,'/api/app/settings/bots/diagnose',d2=>((d2.checks||[]).map(c=>(c.ok?'✓ ':'✗ ')+esc(c.name)+'（'+esc(c.detail||'')+'）').join('<br>')||'无结果')));
+  box.querySelectorAll('[data-sync]').forEach(x=>x.onclick=()=>act(x.dataset.sync,'/api/app/settings/bots/sync-chats',d2=>'同步完成：'+esc(JSON.stringify(d2.summary||d2.synced||d2).slice(0,300))));
+  box.querySelectorAll('[data-test]').forEach(x=>x.onclick=()=>act(x.dataset.test,'/api/app/settings/bots/test',()=>'已发送'));
+}
+async function act(id,path,okFmt){
+  const el=document.getElementById('act-'+id); el.innerHTML='处理中…';
+  const r=await j(path,{method:'POST',body:JSON.stringify({id})});
+  el.innerHTML=r.data.ok?('<span class="ok">'+okFmt(r.data)+'</span>'):('<span class="err">'+esc(r.data.error||('失败 '+r.status))+'</span>');
+  if(r.data.ok&&path.includes('sync')) setTimeout(load,800);
+}
+function wizardHTML(p){
+  const cb=location.origin+'/api/bot/{provider}/events/{回调Key=AppID}';
+  const map={
+    feishu:'<ol class="steps"><li>出站最简：飞书群 → 设置 → 群机器人 → 添加自定义机器人，粘贴 Webhook 地址（模式选 Webhook）。</li><li>双向全能：飞书开放平台建自建应用，填 App ID / App Secret / 校验串 / 加密串（模式选自建应用），再把回调地址 <code>'+esc(cb)+'</code> 粘到事件订阅。</li><li>保存后点「体检」逐步验链路；测试发送默认闸门关闭，不真发。</li></ol>',
+    dingtalk:'<ol class="steps"><li>钉钉群 → 群设置 → 机器人 → 自定义机器人，粘贴 Webhook；若开了加签，把加签密钥填到签名字段。</li><li>双向需自建应用凭据（App ID/App Secret）。</li></ol>',
+    wecom:'<ol class="steps"><li>企微群 → 群机器人 → 添加，粘贴 Webhook（仅出站）。</li><li>双向需自建应用：填 CorpID / App Secret / AgentID。回调 Key = CorpID_AgentID。</li></ol>',
+    wechat:'<ol class="steps"><li>微信（iLink）靠扫码绑定，没有 Webhook/AppID 可填。用下方「微信扫码绑定」向导：拿码 → 微信扫一扫 → 手机确认即落库。</li><li>已绑定的微信机器人可以在这里改名称、群命令白名单与绑定智能体（只答不推，无推送开关）；登录态过期时重新扫码即可恢复。</li></ol>',
+    wechat_kf:'<ol class="steps"><li>企业微信后台开通「微信客服」，填 CorpID / App Secret；把回调地址粘到客服回调配置。</li><li>只答不推：没有定时推送，命令默认只开低风险项，管理员看清副作用再勾。</li></ol>',
+    wecom_aibot:'<ol class="steps"><li>企微管理后台 → 应用管理 → 智能机器人 → API 模式 → 长连接，复制 BotID 与 Secret 填入（App ID 位填 BotID）。</li><li>不需要公网回调；只答不推。</li></ol>',
+    telegram:'<ol class="steps"><li>找 @BotFather 建机器人拿 token 拼 Bot API 地址；目前仅出站推送，不支持群内对话。</li></ol>',
+    slack:'<ol class="steps"><li>Slack App → Incoming Webhooks 生成地址粘贴；目前仅出站推送。</li></ol>'};
+  return map[p]||'';
+}
+function openForm(b){
+  editing=b;
+  const p0=b?b.provider:'feishu';
+  const ev0=new Set(b?(b.pushEvents||[]):['daily_recommend','compliance_alert','learning_summary']);
+  const cmdAll=!(b&&b.allowCommands&&b.allowCommands.length);
+  const cmd0=new Set(b?(b.allowCommands||[]):COMMANDS.map(c=>c[0]));
+  const appIdGuess=b?(b.provider==='feishu'?(b.inboundKey||''):(b.provider==='wechat_kf'?String(b.inboundKey||'').replace(/_kf$/,''):'')):'';
+  let h='<div class="card"><b>'+(b?('编辑机器人 · '+esc(b.label||b.provider)):'新建机器人')+'</b>';
+  h+='<label>平台</label><select id="f-provider">'+PROVIDERS.map(p=>'<option value="'+p[0]+'"'+(p[0]===p0?' selected':'')+'>'+esc(p[1])+' — '+esc(p[2])+'</option>').join('')+'</select><div id="f-wizard">'+wizardHTML(p0)+'</div>';
+  h+='<div id="f-ilink"></div>';
+  h+='<label>名称</label><input id="f-label" value="'+esc(b?b.label||'':'')+'" placeholder="如：运营群飞书机器人">';
+  h+='<label>接入模式</label><select id="f-mode"><option value="webhook">群 Webhook（仅出站）</option><option value="app">自建应用（双向）</option></select>';
+  h+='<label>Webhook 地址</label><input id="f-webhook" value="'+esc(b&&b.webhookUrl?b.webhookUrl:'')+'" placeholder="https://…（模式=自建应用时可空）">';
+  h+='<label>App ID / CorpID / BotID</label><input id="f-appid" value="'+esc(appIdGuess)+'" placeholder="自建应用模式必填">';
+  h+='<label>AgentID（企微自建应用）</label><input id="f-agentid" value="'+esc(b&&b.agentId?b.agentId:'')+'">';
+  const sec=(id,label,has,masked)=>'<label>'+label+'</label><input id="'+id+'" type="password" autocomplete="new-password" placeholder="'+(has?('已配置（'+esc(masked)+'），留空=不改'):'未配置，填入即保存（加密入库，不回显）')+'">';
+  h+=sec('f-sign','加签密钥（钉钉 HMAC 等）',b&&b.hasSignSecret,b?b.maskedSignSecret:'');
+  h+=sec('f-appsecret','App Secret',b&&b.hasAppSecret,b?b.maskedAppSecret:'');
+  h+=sec('f-vtoken','校验串 Verification Token',b&&b.hasVerificationToken,b?b.maskedVerificationToken:'');
+  h+=sec('f-enckey','加密串 Encrypt Key',b&&b.hasEncryptKey,b?b.maskedEncryptKey:'');
+  if(b&&(b.webhookUrl||b.inboundKey)){ h+='<p class="small muted">回调地址（复制到平台事件订阅）：<code>'+esc(location.origin+'/api/bot/'+(b.provider==='wechat_kf'?'wechat-kf':b.provider)+'/events/'+(b.inboundKey||''))+'</code></p>'; }
+  h+='<div id="f-pushwrap"><label>定时推送时间（HH:MM）</label><input id="f-schedule" value="'+esc(b?b.pushSchedule||'09:00':'09:00')+'">';
+  h+='<label>推送事件（逐项开关）</label>'+EVENTS.map(e=>'<label class="chk"><input type="checkbox" class="f-ev" value="'+e[0]+'"'+(ev0.has(e[0])?' checked':'')+'><span><b>'+esc(e[1])+'</b> <span class="muted">'+esc(e[2])+'</span></span></label>').join('')+'</div>';
+  h+='<label>群命令白名单（逐项开关；help 恒开不给开关）</label>'+(cmdAll?'<p class="small muted">当前未配置 = 默认全开（下方为全勾状态）。一旦保存，即以勾选结果为准。</p>':'')+COMMANDS.map(c=>'<label class="chk"><input type="checkbox" class="f-cmd" value="'+c[0]+'"'+(cmd0.has(c[0])?' checked':'')+'><span><b>'+esc(c[1])+'</b> <span class="muted">'+esc(c[2])+' · '+esc(c[3])+'</span>'+(c[4]?' <span class="warn">⚠ '+esc(c[4])+'</span>':'')+'</span></label>').join('');
+  const opts=(DATA&&DATA.agentOptions)||[];
+  h+='<label>绑定智能体（切换）</label><select id="f-agent"><option value="">通用运营助手（默认）</option>'+opts.map(o=>'<option value="'+esc(o.id)+'"'+(b&&b.agentTemplateId===o.id?' selected':'')+'>'+esc(o.name)+'</option>').join('')+'</select>';
+  h+='<p style="margin-top:10px"><button class="btn primary" id="f-save">保存（走既有端点）</button> <button class="btn" id="f-cancel">取消</button> <span class="small" id="f-out"></span></p>';
+  h+='<p class="small muted">凭据留空 = 保持原值；明文永不回显（列表只给有无 + 掩码）。测试发送端点默认闸门关闭（须 BEACON_BOT_TEST_SEND 与测试群另行批准），本页点测试只会看到闸门说明，绝不真发。</p></div>';
+  formbox.innerHTML=h; formbox.scrollIntoView({behavior:'smooth'});
+  const prov=document.getElementById('f-provider'), mode=document.getElementById('f-mode');
+  const syncMode=()=>{ document.getElementById('f-wizard').innerHTML=wizardHTML(prov.value); document.getElementById('f-pushwrap').style.display=REPLY_ONLY[prov.value]?'none':'block'; if(prov.value==='wechat_kf'||prov.value==='wecom_aibot') mode.value='app'; renderIlink(); };
+  // 微信 iLink 扫码向导（对位 WechatIlinkConnect：按序 await 轮询、不叠定时器、3 分钟封顶）
+  function renderIlink(){
+    const box2=document.getElementById('f-ilink');
+    if(prov.value!=='wechat'){ box2.innerHTML=''; return; }
+    const bound=b&&(b.ilinkUserId||b.id);
+    let h='<div style="border:1px dashed var(--line);border-radius:8px;padding:10px;margin:8px 0"><b>微信扫码绑定（iLink 向导）</b>';
+    if(b&&b.ilinkExpired) h+='<p class="small err" style="margin:4px 0">⚠ 微信登录态已过期，机器人暂时收不到消息——重新扫码即可恢复</p>';
+    else if(b) h+='<p class="small" style="color:var(--ok);margin:4px 0">✅ 已绑定微信'+(b.ilinkUserId?'（'+esc(b.ilinkUserId)+'）':'')+'</p>';
+    h+='<p class="small muted" style="margin:4px 0">这是<b>微信官方的 iLink 机器人接口</b>（微信 ClawBot 同一套），不经企业微信、不用装任何东西。扫码后机器人会出现在你微信的联系人里，<b>只有扫码的这个微信号</b>能和它对话；它只回复你发来的消息，不会主动发。接入范围与频率由微信方决定，微信方保留审核与阻断的权利。<br/>前置说明：合成验证只验协议与状态轮询，<b>真扫码这一步须你本人在微信里完成</b>，系统不会替你绑任何真实账号。</p>';
+    h+='<button class="btn" id="il-start" type="button">'+(b?'重新扫码':'生成二维码')+'</button> <span class="small" id="il-stat"></span><div id="il-qr" style="margin-top:8px"></div></div>';
+    box2.innerHTML=h;
+    document.getElementById('il-start').onclick=ilinkStart;
+  }
+  let ilRun=0;
+  async function ilinkStart(){
+    const run=++ilRun;
+    const stat=document.getElementById('il-stat'), qrb=document.getElementById('il-qr');
+    stat.textContent='正在向微信申请二维码…'; qrb.innerHTML='';
+    const q=await j('/api/app/settings/bots/ilink/qr',{method:'POST',body:'{}'});
+    if(run!==ilRun) return;
+    if(!q.data.ok||!q.data.qrcode){ stat.innerHTML='<span class="err">'+esc(q.data.error||'拿二维码失败')+'</span>'; return; }
+    qrb.innerHTML='<div style="background:#fff;display:inline-block;padding:6px;border:1px solid var(--line)">'+(q.data.qrSvg||'')+'</div>';
+    stat.textContent='打开微信 → 扫一扫（二维码约 3 分钟内有效）';
+    const t0=Date.now();
+    while(run===ilRun){
+      const st=await j('/api/app/settings/bots/ilink/status',{method:'POST',body:JSON.stringify({qrcode:q.data.qrcode,existingId:b?b.id:''})});
+      if(run!==ilRun) return;
+      if(!st.data.ok){ stat.innerHTML='<span class="err">'+esc(st.data.error||'查扫码状态失败')+'</span>'; return; }
+      if(st.data.status==='confirmed'){ stat.innerHTML='<span class="ok">✅ 已绑定微信。打开微信给机器人联系人发一句话试试，/帮助 看它能做什么。</span>'; qrb.innerHTML=''; setTimeout(load,1000); return; }
+      if(st.data.status==='expired'){ stat.innerHTML='<span class="err">二维码已过期，请重新生成</span>'; return; }
+      if(st.data.status==='scaned') stat.textContent='已扫码，请在手机上确认…';
+      if(Date.now()-t0>3*60*1000){ stat.innerHTML='<span class="err">等待扫码超时（3 分钟），请重新生成</span>'; return; }
+      await new Promise(r=>setTimeout(r,800));
+    }
+  }
+  prov.onchange=syncMode; syncMode();
+  document.getElementById('f-cancel').onclick=()=>{ formbox.innerHTML=''; };
+  document.getElementById('f-save').onclick=async()=>{
+    const out=document.getElementById('f-out'); out.textContent='保存中…';
+    const body={
+      id: b?b.id:'', provider: prov.value, label: document.getElementById('f-label').value.trim(),
+      botMode: mode.value, webhookUrl: document.getElementById('f-webhook').value.trim(),
+      appId: document.getElementById('f-appid').value.trim(), agentId: document.getElementById('f-agentid').value.trim(),
+      signSecret: document.getElementById('f-sign').value, appSecret: document.getElementById('f-appsecret').value,
+      verificationToken: document.getElementById('f-vtoken').value, encryptKey: document.getElementById('f-enckey').value,
+      pushSchedule: document.getElementById('f-schedule').value.trim()||'09:00',
+      pushEvents: [...document.querySelectorAll('.f-ev:checked')].map(x=>x.value),
+      allowCommands: [...document.querySelectorAll('.f-cmd:checked')].map(x=>x.value),
+      agentTemplateId: document.getElementById('f-agent').value };
+    const r=await j('/api/app/settings/bots/save',{method:'POST',body:JSON.stringify(body)});
+    if(r.data.ok){ out.innerHTML='<span class="ok">已保存</span>'; formbox.innerHTML=''; load(); }
+    else out.innerHTML='<span class="err">'+esc(r.data.error||('保存失败 '+r.status))+'</span>';
+  };
+}
+load();
+</script></main></body></html>

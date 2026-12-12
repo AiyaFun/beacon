@@ -8,11 +8,12 @@ import { ingestTopic, ingestCompetitor, extractUrl } from './ingest';
 import { classifyIntent, matchAgentSwitch, type Intent } from './intent';
 import {
   loadConversation, appendTurns, bindConversationAccount, bindConversationAgent, resetConversation, touchConversation,
-  type ChatKey, type ConversationState,
+  clearPending, type ChatKey, type ConversationState,
 } from './conversation';
+import { askAccount, quoteSaid, type AskCtx } from './pending';
 import { buildDailyBrief } from '../topic/brief';
 import { briefTopicsFor } from '../topic/brief-topics';
-import { resolveAccount, listActiveAccounts, accountLine } from './accounts';
+import { resolveAccount, listActiveAccounts, accountLine, matchAccountAnswer, type AccountAsk } from './accounts';
 import { botChat } from './chat';
 import { analyzeAccount } from './analyze';
 import { fmtDate } from '../format';
@@ -126,9 +127,16 @@ async function cmdHot(): Promise<string> {
   return ['🔥 当前热榜 Top8：', ...lines, `\n看全部 → ${beaconUrl('/hotlists')}`].join('\n');
 }
 
-async function cmdTopic(workspaceId: string, kw: string, sourceRef: string, accountId: string | null): Promise<string> {
+async function cmdTopic(
+  workspaceId: string,
+  kw: string,
+  sourceRef: string,
+  accountId: string | null,
+  ask: AskCtx | null,
+): Promise<string> {
   if (!kw) return '用法：/选题 你的关键词或标题';
   const r = await ingestTopic(workspaceId, kw, { sourceRef, accountId });
+  if (r.ask) return askAccount(ask, r.ask);
   if (!r.ok) return `收录失败：${r.error ?? ''}`;
   return r.existed
     ? `已存在同名选题（账号：${r.accountName}），未重复添加。`
@@ -272,9 +280,9 @@ async function cmdOptimize(workspaceId: string): Promise<string> {
 }
 
 // /分析 [账号名]：账号体检。归属必须在回执里说清楚——群里没人知道机器人心里选了哪个号。
-async function cmdAnalyze(workspaceId: string, name: string, boundId: string | null): Promise<string> {
+async function cmdAnalyze(workspaceId: string, name: string, boundId: string | null, ask: AskCtx | null): Promise<string> {
   const r = await resolveAccount(workspaceId, { name, boundId });
-  if (!r.ok) return r.message;
+  if (!r.ok) return askAccount(ask, r);
   return analyzeAccount({ workspaceId, accountId: r.account.id });
 }
 
@@ -300,9 +308,9 @@ async function cmdAccount(workspaceId: string, name: string, key: ChatKey, bound
 }
 
 // /晨报：本群账号今天的选题推荐。与定时推的那份是同一个渲染（lib/topic/brief.ts），只是这次是他要的。
-async function cmdBrief(workspaceId: string, boundId: string | null): Promise<string> {
+async function cmdBrief(workspaceId: string, boundId: string | null, ask: AskCtx | null): Promise<string> {
   const r = await resolveAccount(workspaceId, { boundId });
-  if (!r.ok) return r.message;
+  if (!r.ok) return askAccount(ask, r);
   const brief = buildDailyBrief(r.account.name, await briefTopicsFor(r.account.id));
   if (!brief) {
     return `「${r.account.name}」今天还没有推荐选题（每天 05:00 生成，也可能是账号还没有可推的候选）。去引擎里看看 → ${beaconUrl('/topics')}`;
@@ -427,7 +435,26 @@ export async function handleInbound(workspaceId: string, rawText: string, ctx: I
   return handleInboundNow(workspaceId, rawText, ctx);
 }
 
-async function handleInboundNow(workspaceId: string, rawText: string, ctx: InboundCtx = {}): Promise<string> {
+/**
+ * 重放（2026-09-20）：用户答上了机器人的反问之后，照**原话**再跑一遍这个函数。
+ * 为什么是重放整句而不是给每条命令各写一段「续跑」：续跑逻辑写几份就会漏几份，
+ * 而原话本来就走得通这条管线——缺的只是那个账号。
+ * ⚠️ 重放必须调 handleInboundNow 而不是 handleInbound：外层已经在同一把串行锁里，
+ * 再进一次会等自己跑完（见 lib/bot/serialize.ts）。
+ */
+type ReplayOpts = {
+  /** 这一次按哪个账号办（用户刚回答的那个），等价于「本群此刻绑的是它」 */
+  forcedAccountId?: string;
+  /** 这一轮就是重放：不再接待答、也不再挂待答——否则自问自答能转起来 */
+  replayed?: boolean;
+};
+
+async function handleInboundNow(
+  workspaceId: string,
+  rawText: string,
+  ctx: InboundCtx = {},
+  opts: ReplayOpts = {},
+): Promise<string> {
   const text = (rawText || '').trim();
   const provider = ctx.provider ?? 'feishu';
   const key: ChatKey = { workspaceId, integrationId: ctx.integrationId, chatId: ctx.chatId };
@@ -439,8 +466,17 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
     senderName: ctx.senderName,
   });
   // 会话状态与白名单各查一次，贯穿全程：本群绑的哪个账号、之前聊到哪儿、管理员开了哪些操作
-  const [state, allow] = await Promise.all([loadConversation(key), loadAllowCommands(ctx.integrationId)]);
-  const boundId = state.accountId;
+  const [loaded, allow] = await Promise.all([loadConversation(key), loadAllowCommands(ctx.integrationId)]);
+  // 待答槽只等一条回答：这条消息一进来就消费掉，答没答上都消费——
+  // 否则十分钟后一句无关的话会被当成迟到的回答，那比不接更吓人。
+  const pending = opts.replayed ? null : loaded.pending;
+  if (pending) await clearPending(key);
+  // 重放这一轮按用户刚点名的账号办。state 也一起换掉：下游（对话、剪藏）读的是 state.accountId
+  const boundId = opts.forcedAccountId ?? loaded.accountId;
+  const state: ConversationState = { ...loaded, accountId: boundId, pending: null };
+  // 因为「不知道是哪个账号」而停下来时的现场。重放轮里为 null：这一轮已经有账号了，不该再问
+  const ask: AskCtx | null = opts.replayed ? null : { key, replay: text };
+  const needAccount = (r: AccountAsk) => askAccount(ask, r);
   const can = (cmd: BotCommandKey) => isCommandAllowed(cmd, allow);
   if (!text) return helpText(allow);
 
@@ -485,16 +521,39 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
       : `点这条链接登录（5 分钟内有效，只能用一次）：\n${link}`;
   }
 
+  // ── 接住上一条反问的回答（2026-09-20）─────────────────────────────────
+  //
+  // 「这个工作区有 2 个账号……是哪个？」→ 用户回「开口鸭」。这三个字不是新选题，
+  // 是上一句话缺的那半截：解析成账号，把**原话**整句重跑一遍。
+  // 排在斜杠指令之前，因为文案教的就是「发 /账号 名字」——照着做的人也该被接住，
+  // 而不是只得到一句「已切换」、还得自己把刚才那句再打一遍。
+  if (pending?.kind === 'account') {
+    const hit = matchAccountAnswer(pending.choices, text);
+    if (hit) {
+      // 明确说了「/账号 X」= 要固定本群，那就真绑上；只回了个名字就只管这一次，
+      // 不替他把本群的配置改了（群是共享空间，绑定影响所有人）
+      const pinning = /^\/账号(?=\s|$)/.test(text);
+      if (pinning) await bindConversationAccount(key, hit.id);
+      const body = await handleInboundNow(workspaceId, pending.replay, ctx, { forcedAccountId: hit.id, replayed: true });
+      const head = pinning
+        ? `✅ 本群当前账号已切到「${hit.name}」，之后的对话、体检、收录都记到它名下。接着办你刚才那句「${quoteSaid(pending.replay)}」：`
+        : `（接着你刚才那句「${quoteSaid(pending.replay)}」，这次用「${hit.name}」${
+            loaded.accountId === hit.id ? '' : `；本群以后都用它就发「/账号 ${hit.name}」`
+          }）`;
+      return `${head}\n${body}`;
+    }
+  }
+
   // ── 斜杠指令 ──（注意：\b 是 ASCII 词边界，跟在中文后不成立，故用 (?=\s|$) 收尾）
   if (/^\/(帮助|help)(?=\s|$)/i.test(text)) return helpText(allow);
   if (/^\/热点(?=\s|$)/.test(text)) return can('hot') ? cmdHot() : denied('hot', allow);
-  if (/^\/(晨报|今日选题)(?=\s|$)/.test(text)) return can('topic') ? cmdBrief(workspaceId, boundId) : denied('topic', allow);
+  if (/^\/(晨报|今日选题)(?=\s|$)/.test(text)) return can('topic') ? cmdBrief(workspaceId, boundId, ask) : denied('topic', allow);
   if (/^\/智能体(?=\s|$)/.test(text)) {
     return can('chat') ? cmdAgent(workspaceId, firstArg(text, '/智能体'), key, state, ctx.integrationId) : denied('chat', allow);
   }
   if (/^\/选题(?=\s|$)/.test(text)) {
     return can('topic')
-      ? cmdTopic(workspaceId, firstArg(text, '/选题'), `bot:${provider}:/选题`, boundId)
+      ? cmdTopic(workspaceId, firstArg(text, '/选题'), `bot:${provider}:/选题`, boundId, ask)
       : denied('topic', allow);
   }
   if (/^\/采集(?=\s|$)/.test(text)) {
@@ -503,7 +562,7 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
   if (/^\/优化(?=\s|$)/.test(text)) return can('optimize') ? cmdOptimize(workspaceId) : denied('optimize', allow);
   const analyzeCmd = text.match(/^\/(分析|体检)(?=\s|$)/);
   if (analyzeCmd) {
-    return can('analyze') ? cmdAnalyze(workspaceId, firstArg(text, analyzeCmd[0]), boundId) : denied('analyze', allow);
+    return can('analyze') ? cmdAnalyze(workspaceId, firstArg(text, analyzeCmd[0]), boundId, ask) : denied('analyze', allow);
   }
   if (/^\/账号(?=\s|$)/.test(text)) {
     return can('account') ? cmdAccount(workspaceId, firstArg(text, '/账号'), key, boundId) : denied('account', allow);
@@ -537,12 +596,12 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
   if (/^\/派(?=\s|$)/.test(text)) {
     if (!can('dispatch')) return denied('dispatch', allow);
     const { cmdDispatchPreset } = await import('./dispatch');
-    return cmdDispatchPreset(workspaceId, ctx, firstArg(text, '/派'), boundId);
+    return cmdDispatchPreset(workspaceId, ctx, firstArg(text, '/派'), boundId, ask);
   }
   if (/^\/执行(?=\s|$)/.test(text)) {
     if (!can('dispatch')) return denied('dispatch', allow);
     const { cmdDispatchGoal } = await import('./dispatch');
-    return cmdDispatchGoal(workspaceId, ctx, firstArg(text, '/执行'), boundId, await currentAgent(ctx.integrationId, state));
+    return cmdDispatchGoal(workspaceId, ctx, firstArg(text, '/执行'), boundId, await currentAgent(ctx.integrationId, state), ask);
   }
   if (/^\/任务(?=\s|$)/.test(text)) {
     if (!can('dispatch')) return denied('dispatch', allow);
@@ -579,6 +638,7 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
     if (!can('topic')) return denied('topic', allow);
     const title = text.replace(url, '').trim() || url;
     const r = await ingestTopic(workspaceId, title, { angle: `来源链接：${url}`, sourceRef: `bot:${provider}:link`, accountId: boundId });
+    if (r.ask) return needAccount(r.ask);
     if (!r.ok) return `收录失败：${r.error ?? ''}`;
     const head = clipFailure ? `⚠️ 没能抓到正文：${clipFailure}\n\n` : '';
     return r.existed
@@ -615,7 +675,7 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
   if (intent.cmd === 'run') {
     if (!can('dispatch')) return denied('dispatch', allow);
     const { cmdDispatchGoal } = await import('./dispatch');
-    const body = await cmdDispatchGoal(workspaceId, ctx, text, boundId, await currentAgent(ctx.integrationId, state));
+    const body = await cmdDispatchGoal(workspaceId, ctx, text, boundId, await currentAgent(ctx.integrationId, state), ask);
     return `（听懂为：派给 AI 执行器去做，不对的话用「/问」改成提问）\n${body}`;
   }
   if (intent.cmd === 'agent') {
@@ -623,13 +683,16 @@ async function handleInboundNow(workspaceId: string, rawText: string, ctx: Inbou
     return cmdAgent(workspaceId, intent.arg, key, state, ctx.integrationId);
   }
   if (intent.cmd !== 'ingest') {
-    const body = await runIntent(workspaceId, intent, provider, boundId, allow);
+    const body = await runIntent(workspaceId, intent, provider, boundId, allow, ask);
     // 明说是「猜」出来的，猜错时用户立刻知道该改用斜杠指令，而不是以为机器人坏了
     return `（听懂为：${INTENT_LABEL[intent.cmd]}，不对的话请用斜杠指令）\n${body}`;
   }
 
   if (!can('topic')) return denied('topic', allow);
   const r = await ingestTopic(workspaceId, text, { sourceRef: `bot:${provider}:text`, accountId: boundId });
+  // 多账号又没绑定：这条内容先不落库，问清楚是谁的。答上来就照原话重收一遍——
+  // 之前这里直接收给「第一个活跃账号」，于是上一句刚说完「我不替你猜」，下一句就猜了
+  if (r.ask) return needAccount(r.ask);
   if (!r.ok) return `收录失败：${r.error ?? ''}`;
   return r.existed
     ? '已存在同名选题，未重复添加。'
@@ -655,17 +718,18 @@ async function runIntent(
   provider: string,
   boundId: string | null,
   allow: string[],
+  ask: AskCtx | null,
 ): Promise<string> {
   const gate = (cmd: BotCommandKey, run: () => Promise<string> | string) =>
     isCommandAllowed(cmd, allow) ? run() : denied(cmd, allow);
   switch (intent.cmd) {
     case 'help': return helpText(allow);
     case 'hot': return gate('hot', cmdHot);
-    case 'topic': return gate('topic', () => cmdTopic(workspaceId, intent.arg, `bot:${provider}:nl`, boundId));
+    case 'topic': return gate('topic', () => cmdTopic(workspaceId, intent.arg, `bot:${provider}:nl`, boundId, ask));
     case 'crawl': return gate('crawl', () => cmdCrawl(workspaceId, intent.arg));
     case 'optimize': return gate('optimize', () => cmdOptimize(workspaceId));
-    case 'analyze': return gate('analyze', () => cmdAnalyze(workspaceId, intent.arg, boundId));
-    case 'brief': return gate('topic', () => cmdBrief(workspaceId, boundId));
+    case 'analyze': return gate('analyze', () => cmdAnalyze(workspaceId, intent.arg, boundId, ask));
+    case 'brief': return gate('topic', () => cmdBrief(workspaceId, boundId, ask));
     case 'competitor': return gate('crawl', () => cmdCompetitor(workspaceId, intent.arg));
     default: return helpText(allow);
   }

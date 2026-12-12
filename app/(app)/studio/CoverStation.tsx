@@ -89,6 +89,21 @@ function getSpecLabel(key: string | undefined | null, defaultLabel: string, lang
   return defaultLabel;
 }
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function CoverStation({
   draftId,
   platform,
@@ -259,7 +274,7 @@ export function CoverStation({
     // 存不存必须是用户点的，不能替他决定（隐私政策里两种口径分开写的就是这件事）。
     if (saveToLibrary) {
       for (const p of picked) {
-        const r = await actSaveLibraryAsset(p.dataUrl, kind === 'subject' ? 'portrait' : 'background', { consented: consent });
+        const r = (await goApp('studio/covers/library/save', { dataUrl: p.dataUrl, kind: kind === 'subject' ? 'portrait' : 'background', consented: consent })) ?? (await actSaveLibraryAsset(p.dataUrl, kind === 'subject' ? 'portrait' : 'background', { consented: consent }));
         if (!r.ok) {
           setRefErr(r.error);
           break;
@@ -276,7 +291,7 @@ export function CoverStation({
   async function removeAsset(id: string) {
     if (!window.confirm(lang === 'en' ? 'Delete this image from "My Portraits"? This action is permanent.' : '从「我的形象」里删掉这张？删了就没有了。')) return;
     setBusy('deleting');
-    const r = await actDeleteAsset(id);
+    const r = (await goApp('studio/covers/library/delete', { id })) ?? (await actDeleteAsset(id));
     setBusy('');
     if (r.ok) {
       setLibrary(r.assets);
@@ -289,7 +304,7 @@ export function CoverStation({
   async function setAsDraftCover(assetId: string) {
     if (!draftId) return;
     setBusy('setting');
-    const r = await actSetDraftCover(draftId, assetId);
+    const r = (await goApp('studio/covers/set', { draftId, assetId })) ?? (await actSetDraftCover(draftId, assetId));
     setBusy('');
     if (r.ok) {
       setCovers(r.covers);
@@ -299,7 +314,7 @@ export function CoverStation({
 
   async function refreshCovers() {
     if (!draftId) return;
-    const r = await actDraftCovers(draftId);
+    const r = (await goApp('studio/covers/draft', { draftId })) ?? (await actDraftCovers(draftId));
     if (r.ok) {
       setCovers(r.covers);
       setCoverAssetId(r.coverAssetId);
@@ -967,7 +982,7 @@ export function CoverStation({
                             title={lang === 'en' ? 'Delete this style' : '删掉这个风格'}
                             onClick={async () => {
                               if (!window.confirm(lang === 'en' ? `Delete style "${p.name}"?` : `删掉「${p.name}」？`)) return;
-                              const r = await actDeleteStylePreset(p.id);
+                              const r = (await goApp('studio/covers/style/delete', { id: p.id })) ?? (await actDeleteStylePreset(p.id));
                               if (r.ok) setPresets(r.presets);
                             }}
                           >×</button>
@@ -1064,7 +1079,7 @@ export function CoverStation({
                   onClick={async () => {
                     setStyleErr('');
                     setBusy('style');
-                    const r = await actSaveStylePreset(newStyleName, newStyleDesc);
+                    const r = (await goApp('studio/covers/style/save', { name: newStyleName, description: newStyleDesc })) ?? (await actSaveStylePreset(newStyleName, newStyleDesc));
                     setBusy('');
                     if (r.ok) {
                       setPresets(r.presets);

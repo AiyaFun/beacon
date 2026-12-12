@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>成员与权限 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:960px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px;vertical-align:top}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;white-space:nowrap}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+input,select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.stat b{font-size:22px;display:block}
+</style></head><body><main>
+<h1>成员与权限</h1><p class="sub">样板页（Go SPA）：邀请协作者并按角色分权 · 所有者不可被移除或降级，权限变更即刻生效。此页不接管 /members 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const TT=s=>(window.T?T(s):s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+async function load(){
+  const me=await j('/api/app/me');
+  if(me.status===401){ location.replace('/login?next='+encodeURIComponent(location.pathname)); return; }
+  const r=await j('/api/app/members');
+  if(!r.data.ok){ box.innerHTML='<div class="card"><p>🔒 '+esc(r.data.error||'成员管理仅所有者与管理员可见')+'</p></div>'; return; }
+  const d=r.data; const label={}; (d.roles||[]).forEach(x=>label[x.key]=x.label);
+  let h='<div class="grid"><div class="card stat">成员总数<b>'+d.stats.total+'</b><span class="small muted">含已停用</span></div><div class="card stat">活跃成员<b>'+d.stats.active+'</b><span class="small muted">可正常登录</span></div><div class="card stat">待处理邀请<b>'+d.stats.pendingInvites+'</b><span class="small muted">7 天有效期</span></div><div class="card stat">计费席位<b>'+d.stats.billedSeats+'</b><span class="small muted">停用不占席位</span></div></div>';
+  h+='<div class="card"><b>成员列表</b> <span class="small muted">手机号已脱敏展示 · 我的角色：'+esc(label[d.myRole]||d.myRole)+'</span><div style="overflow:auto"><table><tr><th>姓名</th><th>手机号</th><th>角色</th><th>状态</th><th>加入时间</th>'+(d.canManage?'<th>操作</th>':'')+'</tr>';
+  for(const m of d.members){
+    h+='<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(m.phone||'—')+'</td><td><span class="badge">'+esc(label[m.role]||m.role)+'</span></td><td>'+(m.status==='active'?'<span class="ok">活跃</span>':'<span class="muted">已停用</span>')+'</td><td class="small muted">'+esc(String(m.createdAt||'').slice(0,10))+'</td>';
+    if(d.canManage){ h+='<td>'+(m.role!=='owner'?'<select data-role="'+esc(m.id)+'">'+d.assignableRoles.map(rk=>'<option value="'+rk+'"'+(rk===m.role?' selected':'')+'>'+esc(label[rk]||rk)+'</option>').join('')+'</select> <button class="btn" data-status="'+esc(m.id)+'" data-on="'+(m.status==='active'?0:1)+'">'+(m.status==='active'?'停用':'恢复')+'</button> <button class="btn" data-remove="'+esc(m.id)+'">移除</button>':'<span class="small muted">所有者不可变更</span>')+'</td>'; }
+    h+='</tr>';
+  }
+  h+='</table></div></div>';
+  if(d.canManage){
+    h+='<div class="card"><b>邀请成员</b><p class="small muted">生成链接 · 7 天有效。角色：'+d.assignableRoles.map(rk=>{const ro=(d.roles||[]).find(x=>x.key===rk);return esc(label[rk]||rk)+(ro?'（'+esc(ro.desc)+'）':'')}).join('；')+'</p><p><input id="inv-phone" placeholder="被邀请人手机号（选填）" maxlength="11"/> <select id="inv-role">'+d.assignableRoles.map(rk=>'<option value="'+rk+'">'+esc(label[rk]||rk)+'</option>').join('')+'</select> <button class="btn primary" id="inv-go">生成邀请链接</button></p><p class="small" id="inv-out"></p>';
+    if(d.invites.length){ h+='<b>待处理邀请</b>'; for(const iv of d.invites){ h+='<p class="small">'+esc(iv.phone||'任何人凭链接')+' · '+esc(label[iv.role]||iv.role)+' · 邀请人 '+esc(iv.inviterName||'—')+' · 到期 '+esc(String(iv.expiresAt||'').slice(0,10))+' <button class="btn" data-copy="'+esc(iv.token)+'">复制链接</button> <button class="btn" data-revoke="'+esc(iv.id)+'">撤销</button></p>'; } }
+    h+='</div>';
+  }
+  if(d.canIssueLoginLink) h+='<div class="card"><b>本机一次性登录链接</b><p class="small muted">整机版形态才提供（SaaS 不出此入口，多一条链接通道只是多一个可被钓鱼的入口）。成员行「登录链接」走既有端点签发。</p></div>';
+  box.innerHTML=h;
+  const post=async(path,body)=>{ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(r.data.ok) load(); else alert(r.data.error||TT('操作失败')); };
+  box.querySelectorAll('[data-role]').forEach(el=>el.addEventListener('change',()=>post('/api/app/members/role',{memberId:el.dataset.role,role:el.value})));
+  box.querySelectorAll('[data-status]').forEach(el=>el.addEventListener('click',()=>post('/api/app/members/status',{memberId:el.dataset.status,status:el.dataset.on==='1'?'active':'suspended'})));
+  box.querySelectorAll('[data-remove]').forEach(el=>el.addEventListener('click',()=>{ const mm=(d.members||[]).find(x=>x.id===el.dataset.remove); const nm=mm?mm.name:''; const msg=(window.LANG==='en')?('Remove "'+nm+'"? This member will lose all workspace access. This action cannot be undone.'):('确认移除「'+nm+'」？该成员将失去本工作区的全部访问权，此操作不可撤销。'); if(confirm(msg)) post('/api/app/members/remove',{memberId:el.dataset.remove}); }));
+  box.querySelectorAll('[data-revoke]').forEach(el=>el.addEventListener('click',()=>post('/api/app/members/invites/revoke',{id:el.dataset.revoke})));
+  box.querySelectorAll('[data-copy]').forEach(el=>el.addEventListener('click',()=>{ const link=location.origin+'/login?invite='+el.dataset.copy; if(navigator.clipboard) navigator.clipboard.writeText(link); prompt(TT('邀请链接（复制后发给对方）：'),link); }));
+  const go=document.getElementById('inv-go');
+  if(go) go.addEventListener('click',async()=>{ const o=document.getElementById('inv-out'); const phone=document.getElementById('inv-phone').value.trim(); const r=await j('/api/app/members/invites',{method:'POST',body:JSON.stringify({phone:phone||null,role:document.getElementById('inv-role').value})}); if(r.data.ok){ o.innerHTML='<span class="ok">邀请链接已生成，7 天内有效。</span> '+esc(location.origin+'/login?invite='+(r.data.token||'')); load(); } else { o.textContent=r.data.error||TT('创建邀请失败'); o.className='small err'; } });
+}
+load();
+</script></main><script>window.__EN_DICT__={"7 天有效期": "Valid for 7 days", "停用": "Suspend", "停用不占席位": "Deactivated excluded", "加入时间": "Joined At", "可正常登录": "Able to log in", "含已停用": "Includes deactivated", "姓名": "Name", "已停用": "Deactivated", "待处理邀请": "Pending Invites", "成员与权限": "Members & Permissions", "成员列表": "Member List", "成员总数": "Total Members", "手机号": "Phone", "撤销": "Revoke", "操作": "Actions", "操作失败": "Operation failed", "活跃": "Active", "活跃成员": "Active Members", "状态": "Status", "移除": "Remove", "角色": "Role", "计费席位": "Billed Seats", "邀请成员": "Invite Member", "加载中…": "Loading…", "成员管理仅所有者与管理员可见": "Member management is only accessible to Owners and Admins.", "手机号已脱敏展示": "Phone numbers are masked for privacy", "我的角色：": "My Role:", "所有者": "Owner", "管理员": "Admin", "编辑": "Editor", "只读": "Viewer", "全部权限，含删除工作区、转让所有权、管理计费": "Full permissions including workspace deletion, ownership transfer, billing management", "管理成员与模型配置 + 全部内容操作，不能动所有者": "Manage members & model configurations + all content actions; cannot modify owner", "内容创作全流程（选题/创作/合规/发布），不能管成员与模型": "Full content pipeline (topics/drafts/compliance/publishing); no member/model access", "只读，看得到所有内容但不能改": "Read-only; can view all content without edit permissions", "所有者不可变更": "Owner cannot be modified", "恢复": "Activate", "生成链接 · 7 天有效": "Generate link · Valid for 7 days", "角色：": "Role:", "被邀请人手机号（选填）": "Invitee Phone Number (Optional)", "生成邀请链接": "Generate Invite Link", "创建邀请失败": "Failed to create invite", "邀请链接已生成，7 天内有效。": "Invite link generated, valid for 7 days.", "任何人凭链接": "Anyone with link", "邀请人": "Invited by", "到期": "Expires", "复制链接": "Copy Link", "邀请协作者并按角色分权 · 所有者不可被移除或降级，权限变更即刻生效": "Invite team members and manage role-based access · Owner cannot be removed or demoted"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

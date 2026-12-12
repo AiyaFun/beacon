@@ -10,6 +10,7 @@ import {
   actDisableIngestToken,
 } from './actions';
 import { relTime, fmtDate } from '@/lib/format';
+import { goSettingsPost } from './go-api';
 
 export type TokenRow = {
   id: string;
@@ -56,7 +57,7 @@ export function IngestTokenCard({
 
   function issue(force: boolean) {
     start(async () => {
-      const r = await actIssueIngestToken(force);
+      const r = (await goSettingsPost<{ id: string; token: string; label: string; reused: boolean }>('/api/app/settings/ingest/issue', { force })) ?? await actIssueIngestToken(force);
       setJustIssued(r.token);
       setShown((s) => ({ ...s, [r.id]: true }));
       flash(
@@ -71,7 +72,7 @@ export function IngestTokenCard({
   function revoke(row: TokenRow) {
     if (!window.confirm(isEn ? `After revoking, the extension on "${row.label}" will immediately stop reporting data, stop scheduled tasks, and clear local cache. Continue?` : `吊销后「${row.label}」上的插件立即无法回传，且会自动停止定时采集、清空本机缓存。继续？`)) return;
     start(async () => {
-      await actRevokeIngestToken(row.id);
+      if (!(await goSettingsPost('/api/app/settings/ingest/revoke', { id: row.id }))) await actRevokeIngestToken(row.id);
       flash(isEn ? 'Revoked' : '已吊销');
       router.refresh();
     });
@@ -80,7 +81,7 @@ export function IngestTokenCard({
   function revokeLegacy() {
     if (!window.confirm(isEn ? 'This is a legacy token shared across all devices. Revoking it will stop data reporting from ALL devices still using it. Continue?' : '这是所有设备共用的旧版令牌，吊销后「每一台」还在用它的插件都会停止回传。继续？')) return;
     start(async () => {
-      await actRevokeLegacyIngestToken();
+      if (!(await goSettingsPost('/api/app/settings/ingest/revoke-legacy', {}))) await actRevokeLegacyIngestToken();
       flash(isEn ? 'Legacy token revoked' : '旧版令牌已吊销');
       router.refresh();
     });
@@ -89,7 +90,7 @@ export function IngestTokenCard({
   function disableAll() {
     if (!window.confirm(isEn ? 'Disabling all tokens will prevent extensions on all devices from reporting data (can re-issue anytime). Continue?' : '全部停用后所有设备的插件都无法回传（可随时重新签发）。继续？')) return;
     start(async () => {
-      await actDisableIngestToken();
+      if (!(await goSettingsPost('/api/app/settings/ingest/disable', {}))) await actDisableIngestToken();
       flash(isEn ? 'All disabled' : '已全部停用');
       router.refresh();
     });

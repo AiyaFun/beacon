@@ -33,6 +33,21 @@ export type AgentItem = {
   stateReason: string;
 };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function WorkflowsTwoPanel({ routines, agents, readOnly, scheduleWorks }: {
   routines: RoutineItem[];
   agents: AgentItem[];
@@ -48,7 +63,7 @@ export function WorkflowsTwoPanel({ routines, agents, readOnly, scheduleWorks }:
   function toggle(id: string, enabled: boolean) {
     setErr('');
     start(async () => {
-      const r = await actToggleSchedule(id, enabled);
+      const r = (await goApp('workflows/schedules/toggle', { id, enabled })) ?? (await actToggleSchedule(id, enabled));
       if (!r.ok) { setErr(isEn ? 'Failed to update' : '没改成'); return; }
       router.refresh();
     });

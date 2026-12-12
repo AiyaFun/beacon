@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>选题推荐 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c;--amber:#b45309}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}.amber{color:var(--amber)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;white-space:nowrap;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tab{padding:5px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.score{font-size:28px;font-weight:700;line-height:1;text-align:center;min-width:60px}
+input{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;width:320px;max-width:100%}
+.dim{display:inline-block;margin-right:8px}
+</style></head><body><main>
+<h1>选题推荐</h1><p class="sub">样板页（Go SPA）：先海选、再由 AI 精选 · 每条推荐都要说清「为什么是你、为什么是现在」。此页不接管 /topics 正式流量。作战卡与来源就绪度未随迁（见卡点），本页如实不展示。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+let DATA=null, TAB='recommended';
+const DIM={traffic:'热度',personaFit:'人设契合',cost:'成本',monetization:'变现',compliance:'合规',differentiation:'差异化'};
+function card(t){
+  const sl=(DATA.sourceLabels||{})[t.sourceType]||{}; const ql=(DATA.queueLabels||{})[t.queue]||{};
+  let h='<div class="card"><div style="display:flex;gap:12px"><div style="flex:1"><b style="font-size:15px">'+esc(t.title)+'</b> ';
+  h+='<span class="badge">'+esc(sl.name||t.sourceType)+'</span><span class="badge">'+esc(ql.name||t.queue)+'</span>';
+  if(t.evidence) h+='<span class="badge" style="color:var(--ok)">有据推荐</span>'; else h+='<span class="badge">AI 建议</span>';
+  if(t.isExploration) h+='<span class="badge" style="color:var(--amber)">探索位</span>';
+  if((t.blueSea??0)>=0.6) h+='<span class="badge" style="color:var(--ok)">蓝海</span>';
+  h+='<p class="small" style="margin:6px 0"><b>切入角：</b>'+esc(t.angle)+'</p>';
+  if(t.rationale) h+='<p class="small muted" style="margin:4px 0">'+esc(t.rationale)+'</p>';
+  if(t.windowHint) h+='<p class="small" style="margin:4px 0">⏱ '+esc(t.windowHint)+'</p>';
+  if(t.evidence) h+='<p class="small muted" style="margin:4px 0">为什么推给你：'+esc(t.evidence)+'</p>';
+  const bc2=(window.__cards||{})[t.id];
+  if(bc2&&(bc2.references.length||bc2.bestSlot||bc2.rivals>0||bc2.benchmark||bc2.lightTrial)){ h+='<div class="small" style="margin:6px 0;border-top:1px dashed var(--line);padding-top:6px"><b>作战卡</b>'+(bc2.references.length?'<div>参考样本：'+bc2.references.map(x=>esc(x.title)+'（'+esc(x.platform)+' · 播放 '+Math.round(x.views)+'）').join('；')+'</div>':'')+(bc2.rivals>0?'<div>竞争密度：近 72 小时 '+bc2.rivals+' 条同题竞对作品</div>':'')+(bc2.bestSlot?'<div>最佳时段：'+esc(bc2.bestSlot.label)+'（'+bc2.bestSlot.sample+' 条 · 均播 '+bc2.bestSlot.avgViews+'）</div>':'')+(bc2.benchmark?'<div>表现锚点：'+esc(bc2.benchmark.platform)+' 均播 '+bc2.benchmark.avgViews+' · 最好 '+Math.round(bc2.benchmark.bestViews)+'（'+bc2.benchmark.sample+' 条）</div>':'')+(bc2.lightTrial?'<div>'+esc(bc2.lightTrial)+'</div>':'')+'</div>'; }
+  const sc=t.scores||{}; const dims=Object.keys(DIM).filter(k=>typeof sc[k]==='number');
+  if(dims.length) h+='<p class="small muted" style="margin:4px 0">'+dims.map(k=>'<span class="dim">'+DIM[k]+' <b>'+Math.round(sc[k])+'</b></span>').join('')+'</p>';
+  if(t.mocked) h+='<p class="small amber" style="margin:4px 0">'+(t.degraded?'AI 调用失败，分数为兜底估算，可重试生成':'未接入真实 AI，分数为估算')+'</p>';
+  if(t.votes) h+='<p class="small" style="margin:4px 0"><button class="btn" data-vote="'+esc(t.id)+'" data-v="up">想做 '+t.votes.up+'</button> <button class="btn" data-vote="'+esc(t.id)+'" data-v="down">不想做 '+t.votes.down+'</button>'+(t.votes.mine?' <span class="muted">你投了：'+(t.votes.mine==='up'?'想做':'不想做')+'（同值再点撤票）</span>':'')+'</p>';
+  h+='<p style="margin:6px 0">';
+  if(t.state==='recommended'||t.state==='candidate') h+='<button class="btn primary" data-accept="'+esc(t.id)+'">采纳</button> ';
+  if(t.state!=='rejected') h+='<button class="btn" data-reject="'+esc(t.id)+'">拒绝</button> ';
+  if(t.degraded) h+='<button class="btn" data-rescore="'+esc(t.id)+'">重新评分</button> ';
+  if(t.state==='accepted') h+='<a class="btn" href="/app-spa/studio">去创作</a>';
+  h+='</p></div><div class="score">'+Math.round(t.totalScore)+'<div class="small muted" style="font-size:11px">综合分</div></div></div></div>';
+  return h;
+}
+async function load(){
+  const me=await j('/api/app/me');
+  if(me.status===401){ location.replace('/login?next='+encodeURIComponent(location.pathname)); return; }
+  const r=await j('/api/app/topics');
+  if(!r.data.ok){ box.innerHTML='<p class="err">'+esc(r.data.error||'加载失败')+'</p>'; return; }
+  DATA=r.data;
+  const bc=await j('/api/app/topics/battle-cards'); const bd=bc.data;
+  if(bd&&bd.ok&&bd.hasAny){ window.__cards=bd.cards; h+='<div class="card"><b>作战卡（事实锚点）</b><p class="small muted">每条选题的参考样本/竞争密度/最佳时段/表现锚点已算好（只放事实不放预测），在选题行展开看。无数据的块整块缺席。</p></div>'; }
+  const rd=await j('/api/app/topics/readiness'); const rp=rd.data;
+  let h='';
+  if(rp&&rp.ok&&(rp.cold||rp.material)){ h+='<div class="card"><b>来源解锁（冷启动）</b><p class="small muted">已就绪 '+rp.active+' / '+rp.total+' 个来源'+(rp.cold?'，多数来源还没醒——先解锁再谈推荐质量':'')+'。</p>'+rp.sources.map(x=>'<div class="item"><span class="badge">'+(x.state==='active'?'已就绪':'待解锁')+'</span><b>'+esc(x.name)+'</b><div class="small muted">'+esc(x.reason)+(x.action?' · <a href="'+esc(x.action.href)+'">'+esc(x.action.text)+'</a>':'')+'</div></div>').join('')+(rp.material?'<div class="item"><span class="badge">待解锁</span><b>素材唤醒</b><div class="small muted">'+esc(rp.material.reason)+' · <a href="/material">记两条你的真实经历或观点</a></div></div>':'')+'</div>'; }
+  h+='<div class="card"><b>热点结合分析（D1）</b><p class="small muted">给一个热点，结合你的人设产出契合度与切入角；采纳只认服务端签名凭证。无真实模型时为启发式兜底并如实标「估算」。</p><p><input id="hot-title" placeholder="输入热点标题"/> <button class="btn primary" id="hot-go">结合分析</button> <button class="btn" id="hot-ingest">重新采集热榜</button> <span class="small" id="hot-out"></span></p><div id="hot-result"></div></div>';
+  h+='<p><button class="btn primary" id="gen">生成今日推荐</button> <button class="btn" id="replenish">补常青储备</button> <span class="small" id="gen-out"></span> <span class="small muted">常青储备 '+DATA.evergreenReserve+' 条</span></p>';
+  h+='<p>'+['recommended','accepted','rejected','candidate'].map(k=>'<button class="tab'+(TAB===k?' on':'')+'" data-tab="'+k+'">'+esc(DATA.stateLabels[k]||k)+' '+(DATA.counts[k]||0)+'</button>').join(' ')+'</p>';
+  const shown=DATA.topics.filter(t=>t.state===TAB);
+  if(!shown.length) h+='<div class="card"><p class="small muted">这个分区暂时没有选题。可以点「生成今日推荐」跑一遍，或在热点页看实时热榜。</p></div>';
+  for(const t of shown) h+=card(t);
+  box.innerHTML=h;
+  box.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{TAB=b.dataset.tab; load();}));
+  const post=async(path,body)=>{ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(r.data.ok) load(); else alert(r.data.error||'操作失败'); };
+  // ── 智囊团会诊（轮16）──
+  try{
+    const av=await j('/api/app/advisor/panel'); const ad=av.data;
+    if(ad.ok){
+      let ah='<div class="card"><b>🧠 选题智囊团</b> <span class="small muted">'+ad.panelSize+' 位人物混编会诊 · 受众侧模拟第一反应，专家侧做多维把关 · 采纳/否决驱动人物成长</span>';
+      if(ad.scorecard) ah+='<p class="small">'+esc(ad.scorecard.verdict)+'</p><p class="small muted">'+Object.entries(ad.scorecard.scores).map(([k,v])=>k+' '+v).join(' · ')+'</p>';
+      ah+='<div style="margin:8px 0"><input id="adv-seed" placeholder="本次议题（选填），如：下周做什么" style="width:280px;padding:6px 9px;border:1px solid var(--line);border-radius:8px"/> <button class="btn primary" id="adv-go">召集会诊</button> <span class="small" id="adv-out"></span></div>';
+      const ses=ad.session;
+      if(ses){
+        ah+='<p class="small muted">'+esc(ses.triggerLabel||ses.trigger)+' · 已采纳 '+ses.counts.adopted+' · 已否决 '+ses.counts.rejected+' · 待检验 '+ses.counts.pending+'<br/>'+esc(ses.summary||'')+'</p>';
+        const op=o=>'<div class="item small">'+esc(o.emoji||'')+' <b>'+esc(o.personaName)+'</b> <span class="badge">权重 '+o.weight+'</span><div>'+esc(o.suggestion)+'</div>'+(o.rationale?'<div class="muted">'+esc(o.rationale)+'</div>':'')+'<div>'+(o.adopted===true?'<span class="ok">已采纳</span>':o.adopted===false?'<span class="err">已否决</span>':'')+' <button class="btn" data-verdict="'+esc(o.id)+'" data-v="1">采纳</button> <button class="btn" data-verdict="'+esc(o.id)+'" data-v="0">否决</button></div></div>';
+        if(ses.audience.length) ah+='<b class="small">受众侧</b>'+ses.audience.map(op).join('');
+        if(ses.expert.length) ah+='<b class="small">专家侧</b>'+ses.expert.map(op).join('');
+      } else ah+='<p class="small muted">还没有开过会诊。点「召集会诊」让人物们并行发言（无模型渠道时如实报错，不假装出结论）。</p>';
+      ah+='<details><summary class="small">人物管理（'+ad.personas.length+' 位，启用 '+ad.enabledCount+'）</summary>'+ad.personas.map(pp=>'<div class="item small">'+esc(pp.emoji)+' <b>'+esc(pp.name)+'</b> <span class="badge">'+(pp.role==='audience'?'受众':'专家')+'</span><span class="badge">'+(pp.source==='builtin'?'内置':'自定义')+'</span><span class="badge">权重 '+pp.weight+' · 采纳 '+pp.adoptedCount+'/否决 '+pp.rejectedCount+'</span><div class="muted">'+esc(pp.stance)+'</div><button class="btn" data-ptoggle="'+esc(pp.id)+'" data-on="'+(pp.enabled?0:1)+'">'+(pp.enabled?'停用':'启用')+'</button> <button class="btn" data-pdel="'+esc(pp.id)+'">'+(pp.source==='builtin'?'删除（内置转停用）':'删除')+'</button></div>').join('')+'<div style="margin-top:8px"><input id="np-name" placeholder="新人物名"/> <select id="np-role"><option value="audience">受众</option><option value="expert">专家</option></select> <input id="np-emoji" placeholder="🧑" style="width:50px"/> <input id="np-stance" placeholder="一句话立场" style="width:280px"/> <input id="np-focus" placeholder="关注点，逗号分隔" style="width:220px"/> <button class="btn" id="np-add">加人物</button></div></details>';
+      ah+='<p class="small muted">未迁：'+ad.unmigrated.map(esc).join('；')+'。</p></div>';
+      box.innerHTML+=ah;
+      const post2=async(path,body)=>{ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(r.data.ok) load(); else alert(r.data.error||'操作失败'); };
+      document.getElementById('adv-go').onclick=async()=>{ const o=document.getElementById('adv-out'); o.textContent='会诊中（多席并行）…'; const r=await j('/api/app/advisor/convene',{method:'POST',body:JSON.stringify({seed:document.getElementById('adv-seed').value})}); if(!r.data.ok){ o.textContent=r.data.error||'会诊失败（无渠道如实报错）'; return; } load(); };
+      box.querySelectorAll('[data-verdict]').forEach(b=>b.onclick=()=>post2('/api/app/advisor/verdict',{opinionId:b.dataset.verdict,adopted:b.dataset.v==='1'}));
+      box.querySelectorAll('[data-ptoggle]').forEach(b=>b.onclick=()=>post2('/api/app/advisor/persona/toggle',{id:b.dataset.ptoggle,enabled:b.dataset.on==='1'}));
+      box.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=()=>{ if(confirm('确定？'))post2('/api/app/advisor/persona/delete',{id:b.dataset.pdel}); });
+      document.getElementById('np-add').onclick=()=>post2('/api/app/advisor/persona/upsert',{name:document.getElementById('np-name').value,role:document.getElementById('np-role').value,emoji:document.getElementById('np-emoji').value,stance:document.getElementById('np-stance').value,focus:document.getElementById('np-focus').value.split(/[,，]/)});
+    }
+  }catch(e){}
+  box.querySelectorAll('[data-rescore]').forEach(b=>b.addEventListener('click',async()=>{ b.disabled=true; b.textContent='重新评分中…'; const r=await j('/api/app/topics/rescore',{method:'POST',body:JSON.stringify({topicId:b.dataset.rescore})}); if(!r.data.ok){ alert(r.data.error||'重新评分失败'); b.disabled=false; b.textContent='重新评分'; return; } if(r.data.stillDegraded){ alert('AI 仍未返回真结果，分数仍是降级估算，稍后再试'); } load(); }));
+  box.querySelectorAll('[data-accept]').forEach(b=>b.addEventListener('click',()=>post('/api/app/topics/accept',{topicId:b.dataset.accept})));
+  box.querySelectorAll('[data-reject]').forEach(b=>b.addEventListener('click',()=>{ const reason=prompt('拒绝原因（可空）','')??''; post('/api/app/topics/reject',{topicId:b.dataset.reject,reason}); }));
+  box.querySelectorAll('[data-vote]').forEach(b=>b.addEventListener('click',()=>post('/api/app/topics/vote',{topicId:b.dataset.vote,value:b.dataset.v})));
+  document.getElementById('gen').addEventListener('click',async()=>{ const o=document.getElementById('gen-out'); o.textContent='生成中…'; const r=await j('/api/app/topics/generate',{method:'POST',body:'{}'}); o.textContent=r.data.ok?'已生成':'('+(r.data.error||'生成失败')+')'; if(r.data.ok) load(); });
+  document.getElementById('replenish').addEventListener('click',async()=>{ const o=document.getElementById('gen-out'); o.textContent='补充中…'; const r=await j('/api/app/topics/replenish',{method:'POST',body:'{}'}); o.textContent=r.data.ok?'已补充':'('+(r.data.error||'失败')+')'; if(r.data.ok) load(); });
+  document.getElementById('hot-ingest').addEventListener('click',async()=>{ const o=document.getElementById('hot-out'); o.textContent='采集中…'; const r=await j('/api/app/hotlists/ingest',{method:'POST',body:'{}'}); o.textContent=r.data.ok?'采集完成':'('+(r.data.error||'采集未触发')+')'; o.className='small '+(r.data.ok?'ok':'err'); });
+  document.getElementById('hot-go').addEventListener('click',async()=>{
+    const o=document.getElementById('hot-out'); const title=document.getElementById('hot-title').value.trim();
+    if(!title){ o.textContent='先输入热点标题'; o.className='small err'; return; }
+    o.textContent='分析中…'; o.className='small';
+    const r=await j('/api/app/hotlists/analyze',{method:'POST',body:JSON.stringify({hotTitle:title})});
+    if(!r.data.ok){ o.textContent=r.data.error||'分析失败'; o.className='small err'; return; }
+    o.textContent=''; const a2=r.data.analysis; let hh='<div class="card"><b>契合度 '+a2.fit+'</b>'+(a2.mocked?' <span class="badge" style="color:var(--amber)">估算（未接真模型/兜底）</span>':'')+'<p class="small">'+esc(a2.verdict)+'</p>';
+    a2.angles.forEach((an,i)=>{ hh+='<p class="small"><b>'+esc(an.angle)+'</b> — '+esc(an.why)+' <button class="btn" data-adopt="'+i+'">采纳为选题</button></p>'; });
+    hh+='<p class="small muted">制作建议：'+a2.production.map(esc).join('；')+'<br/>风险：'+esc(a2.risk)+'</p></div>';
+    const res=document.getElementById('hot-result'); res.innerHTML=hh;
+    res.querySelectorAll('[data-adopt]').forEach(b=>b.addEventListener('click',async()=>{ const rr=await j('/api/app/hotlists/adopt',{method:'POST',body:JSON.stringify({token:r.data.adoptToken,angleIndex:Number(b.dataset.adopt)})}); if(rr.data.ok){ o.textContent=rr.data.duplicate?'已采纳过（去重）':'已采纳，去「已采纳」分区看'; o.className='small ok'; TAB='accepted'; load(); } else { o.textContent=rr.data.error||'采纳失败'; o.className='small err'; } }));
+  });
+}
+load();
+</script></main></body></html>

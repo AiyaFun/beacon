@@ -1,14 +1,10 @@
 {
-  "version": "1.2.20",
-  "pub_date": "2026-09-18T02:06:24.652Z",
+  "version": "1.2.21",
+  "pub_date": "2026-09-21T01:15:08.150Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://beacon.iyunci.cn/downloads/beacon-desktop-1.2.20-mac-aarch64.update.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdUFpL0lzZXdzcUV2RUZVWHJHT0pyd1djQWJCSWxzL0NGeCtiUUpjMVROR0w0cS96NEtBV05jVXllQVU2eXgzOVduUG4rYmFNdHF4SjVmQkpnM2ZkSUViRHhyZHN1WmdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg5Njk3MTg0CWZpbGU6YmVhY29uLWRlc2t0b3AtMS4yLjIwLW1hYy1hYXJjaDY0LnVwZGF0ZS50YXIuZ3oKTW5PUFF0eXNZdXVxdlhXb1JPVnAwcVgwUU9HbWoyTjkxTFEzajQ4TzM4ZUhCOHdoa2I3cHlrYUJ1d1ZBRzF2QllzY3RGeVRvY1pDcFhMQWJ6VUEyQkE9PQo="
-    },
-    "windows-x86_64": {
-      "url": "https://beacon.iyunci.cn/downloads/beacon-desktop-1.2.20-win-x64.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdUFpL0lzZXdzcUpJcGlxMnlESDM1UFUwaTZhb0czWkgzUGtLbkNMN0ZUWHZEY05XSDVDZjVyQ3NRRTgrcHArOXZKKzlNbkFaOU15TkFPTW9od21WZjI4M0VMU3ROZ1FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg5Njk3MTg0CWZpbGU6YmVhY29uLWRlc2t0b3AtMS4yLjIwLXdpbi14NjQuZXhlCnV6dnhWRmdhV1VZL3RQclQzUFRCMU5OdTRVdENaVTVWYkVtYXEvN2lPUnRpQ2tHcjhvQnh6dlVpMmVlMnNXUDl4VnQrVzFLQ0FMakpnMmJBTWw3S0J3PT0K"
+      "url": "https://beacon.iyunci.cn/downloads/beacon-desktop-1.2.21-mac-aarch64.update.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdUFpL0lzZXdzcUVBYXgyWTlxQXE4N1JKRUxZZGxtU1JmWGRUK1cyQmE0Wkhudlk0dVRZV3p0cWl3REpUd2FndnJzQys0VjdxVXVuUnZEcmlvMjE3ZllJelhIQWpBelE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg5OTUzMzA4CWZpbGU6YmVhY29uLWRlc2t0b3AtMS4yLjIxLW1hYy1hYXJjaDY0LnVwZGF0ZS50YXIuZ3oKZzhGZVlieFZ5S1pmcGpkb3RtSEZ1b1J6dGwySXJVNnM3QXE0ZWpKUkhvd080MFU1YlpQR2hGTmluQlNjMmQrMlB2ZnZMeVJ4YmxsZS9QVk5IdWxNQnc9PQo="
     }
   }
 }

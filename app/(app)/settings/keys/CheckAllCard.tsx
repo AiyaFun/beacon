@@ -5,6 +5,7 @@ import { Card } from '@/components/ui';
 import { fmtTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { actCheckAllConnections } from './actions';
+import { goSettingsPost } from '../go-api';
 import type { CheckRow } from '@/lib/settings/connectivity';
 
 const STATE_META: Record<CheckRow['state'], { dot: string; labelZh: string; labelEn: string; color: string }> = {
@@ -27,7 +28,7 @@ export function CheckAllCard({ readOnly }: { readOnly: boolean }) {
   function run() {
     setErr('');
     start(async () => {
-      const r = await actCheckAllConnections();
+      const r = (await goSettingsPost<{ ok: boolean; report?: import('@/lib/settings/connectivity').CheckReport; error?: string }>('/api/app/settings/keys/check-all', {})) ?? await actCheckAllConnections();
       if (!r.ok || !r.report) {
         setErr(r.error ?? (isEn ? 'Check failed' : '检测失败'));
         return;

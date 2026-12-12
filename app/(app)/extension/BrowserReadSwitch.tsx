@@ -16,6 +16,20 @@ import { useI18n } from '@/lib/i18n';
 // 清单直接从服务端那份常量渲染（与插件端硬编码的那份由测试逐条对账），
 // 不在这里手写第二遍——手写的那份迟早与代码对不上，而对不上的方向通常是「写少了」。
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function BrowserReadSwitch({
   enabled,
   allowlist,
@@ -37,7 +51,9 @@ export function BrowserReadSwitch({
     setErr('');
     start(async () => {
       try {
-        await actSetBrowserRead(next);
+        const gr = await goApp('extension/browser-read', { enabled: next });
+        if (gr && !gr.ok) throw new Error(gr.error ?? '没改成');
+        if (!gr) await actSetBrowserRead(next);
       } catch (e) {
         // 权限不够 / 演示租户只读：把开关翻回去，并如实说原因。
         // 不翻回去的话，界面上显示「已开启」而库里还是关的——用户会以为开了却一直不生效

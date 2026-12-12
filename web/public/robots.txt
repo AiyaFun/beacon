@@ -1,0 +1,64 @@
+# beacon.iyunci.cn — 烽火台。公开页（首页、今日选题、热榜、价格、下载、帮助、法务）欢迎搜索引擎和 AI 抓取；
+# 其余是登录后的工作台，不该被索引。放行清单和 lib/geo/public-surface.ts 的 PUBLIC_ALLOW 一致（另加 /help）。
+# 具名组不继承 * 组（RFC 9309），所以每个爬虫都把规则写一遍。
+
+User-agent: *
+Allow: /$
+Allow: /pricing
+Allow: /desktop
+Allow: /extension
+Allow: /topics-today
+Allow: /login
+Allow: /hotlists
+Allow: /help
+Allow: /legal
+Allow: /downloads
+Allow: /sitemap.xml
+Allow: /llms.txt
+Allow: /indexnow-key.txt
+Allow: /_astro/
+Allow: /og.png
+Allow: /logo.png
+Disallow: /
+
+User-agent: Googlebot
+User-agent: Google-Extended
+User-agent: bingbot
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Amazonbot
+User-agent: meta-externalagent
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: Baiduspider
+User-agent: Sogou web spider
+User-agent: 360Spider
+User-agent: YisouSpider
+User-agent: PetalBot
+Allow: /$
+Allow: /pricing
+Allow: /desktop
+Allow: /extension
+Allow: /topics-today
+Allow: /login
+Allow: /hotlists
+Allow: /help
+Allow: /legal
+Allow: /downloads
+Allow: /sitemap.xml
+Allow: /llms.txt
+Allow: /indexnow-key.txt
+Allow: /_astro/
+Allow: /og.png
+Allow: /logo.png
+Disallow: /
+
+Sitemap: https://beacon.iyunci.cn/sitemap.xml

@@ -118,7 +118,7 @@ function PersonaLine({
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await actSetWorkflowPersona(template.id, text);
+              const r = (await goApp('workflows/persona', { templateId: template.id, persona: text })) ?? (await actSetWorkflowPersona(template.id, text));
               if (!r.ok) { setErr(r.error ?? (isEn ? 'Save failed' : '保存失败')); return; }
               setEditing(false);
               setErr('');
@@ -194,7 +194,7 @@ function LedgerBlock({ slug, ledger, isEn, onChanged }: {
           {ledger.kv.map((e) => (
             <li key={e.key}>
               <b>{e.key}</b>：{e.value.length > 120 ? `${e.value.slice(0, 120)}…` : e.value}
-              <button className="btn btn-xs btn-ghost" disabled={busy} data-act="ledger-delete" onClick={() => run(() => actLedgerWrite(slug, e.key, ''))}>
+              <button className="btn btn-xs btn-ghost" disabled={busy} data-act="ledger-delete" onClick={() => run(async () => (await goApp('workflows/ledger/write', { slug, key: e.key, value: '' })) ?? (await actLedgerWrite(slug, e.key, '')))}>
                 {isEn ? 'Delete' : '删'}
               </button>
             </li>
@@ -202,7 +202,7 @@ function LedgerBlock({ slug, ledger, isEn, onChanged }: {
           {ledger.seen > 0 && (
             <li>
               {isEn ? `${ledger.seen} items already reported` : `已报过 ${ledger.seen} 条`}
-              <button className="btn btn-xs btn-ghost" disabled={busy} data-act="ledger-clear-seen" onClick={() => run(() => actLedgerClearSeen(slug))}>
+              <button className="btn btn-xs btn-ghost" disabled={busy} data-act="ledger-clear-seen" onClick={() => run(async () => (await goApp('workflows/ledger/clear-seen', { slug })) ?? (await actLedgerClearSeen(slug)))}>
                 {isEn ? 'Clear (report everything anew)' : '清空（下次全当新的再报）'}
               </button>
             </li>
@@ -212,7 +212,7 @@ function LedgerBlock({ slug, ledger, isEn, onChanged }: {
       <div className="row wrap" style={{ gap: 4, marginTop: 4 }}>
         <input className="input input-sm" style={{ width: 120 }} placeholder={isEn ? 'key, e.g. watchlist' : '名字，如「盯单」'} value={key} onChange={(e) => setKey(e.target.value)} maxLength={40} />
         <input className="input input-sm" style={{ flex: 1, minWidth: 160 }} placeholder={isEn ? 'value' : '内容（写谁的号、盯什么话题…）'} value={value} onChange={(e) => setValue(e.target.value)} maxLength={4000} />
-        <button className="btn btn-xs" disabled={busy || !key.trim() || !value.trim()} data-act="ledger-write" onClick={() => run(() => actLedgerWrite(slug, key, value))}>
+        <button className="btn btn-xs" disabled={busy || !key.trim() || !value.trim()} data-act="ledger-write" onClick={() => run(async () => (await goApp('workflows/ledger/write', { slug, key, value })) ?? (await actLedgerWrite(slug, key, value)))}>
           {isEn ? 'Save' : '记入'}
         </button>
       </div>
@@ -236,6 +236,21 @@ function readDismissed(): Set<string> {
 }
 function writeDismissed(set: Set<string>) {
   try { localStorage.setItem(DISMISS_KEY, JSON.stringify([...set])); } catch { /* 隐私模式等：不记就每次都问，无害 */ }
+}
+
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
 }
 
 export function WorkflowMarket({
@@ -373,19 +388,19 @@ export function WorkflowMarket({
         onSelect: () => doRun(t),
       });
     } else {
-      list.push({ key: 'install', label: isEn ? 'Install' : '装上', onSelect: () => simple(() => actInstallWorkflow(t.id)) });
+      list.push({ key: 'install', label: isEn ? 'Install' : '装上', onSelect: () => simple(async () => (await goApp('workflows/install', { templateId: t.id })) ?? (await actInstallWorkflow(t.id))) });
     }
     if (t.installed) {
       list.push({ key: 'profile', label: isEn ? 'Open profile' : '打开档案', onSelect: () => router.push(`/workflows?agent=${t.id}`) });
     }
     if (t.isBuiltin && t.installed) {
-      list.push({ key: 'uninstall', label: isEn ? 'Remove' : '移除', onSelect: () => simple(() => actUninstallWorkflow(t.id)) });
+      list.push({ key: 'uninstall', label: isEn ? 'Remove' : '移除', onSelect: () => simple(async () => (await goApp('workflows/uninstall', { templateId: t.id })) ?? (await actUninstallWorkflow(t.id))) });
     }
     list.push({
       key: 'export',
       label: isEn ? 'Export' : '导出',
       onSelect: () => start(async () => {
-        const r = await actExportWorkflow(t.id);
+        const r = (await goApp('workflows/export', { templateId: t.id })) ?? (await actExportWorkflow(t.id));
         if (r.ok && r.json) setExported(r.json);
         else setErr(r.error ?? (isEn ? 'Export failed' : '导出失败'));
       }),
@@ -396,7 +411,7 @@ export function WorkflowMarket({
         label: isEn ? 'Delete agent' : '删除智能体',
         danger: true,
         confirm: isEn ? 'Click again to delete' : '再点一次，确认删除',
-        onSelect: () => simple(() => actDeleteWorkflow(t.id)),
+        onSelect: () => simple(async () => (await goApp('workflows/delete', { templateId: t.id })) ?? (await actDeleteWorkflow(t.id))),
       });
     }
     return list;
@@ -503,7 +518,7 @@ export function WorkflowMarket({
               </>
             ) : (
               <>
-                <button className="btn btn-xs" disabled={pending} data-act="enable-routine" onClick={() => simple(() => actEnableRoutine(t.id, i))}>
+                <button className="btn btn-xs" disabled={pending} data-act="enable-routine" onClick={() => simple(async () => (await goApp('workflows/enable-routine', { templateId: t.id, index: i })) ?? (await actEnableRoutine(t.id, i)))}>
                   {isEn ? 'Turn on' : '开启'}
                 </button>
                 <button className="btn btn-xs btn-ghost" onClick={() => dismissRoutine(key)}>{isEn ? 'No thanks' : '不用'}</button>
@@ -520,12 +535,12 @@ export function WorkflowMarket({
               {isEn ? (busyId === t.id ? 'Running...' : 'Run Once') : (busyId === t.id ? '跑着…' : '跑一遍')}
             </button>
           ) : (
-            <button className="btn btn-sm" disabled={pending} onClick={() => simple(() => actInstallWorkflow(t.id))}>
+            <button className="btn btn-sm" disabled={pending} onClick={() => simple(async () => (await goApp('workflows/install', { templateId: t.id })) ?? (await actInstallWorkflow(t.id)))}>
               {isEn ? 'Install' : '装上'}
             </button>
           )}
           {t.isBuiltin && t.installed && (
-            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => simple(() => actUninstallWorkflow(t.id))}>
+            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => simple(async () => (await goApp('workflows/uninstall', { templateId: t.id })) ?? (await actUninstallWorkflow(t.id)))}>
               {isEn ? 'Remove' : '移除'}
             </button>
           )}
@@ -533,7 +548,7 @@ export function WorkflowMarket({
             className="btn btn-sm btn-ghost"
             disabled={pending}
             onClick={() => start(async () => {
-              const r = await actExportWorkflow(t.id);
+              const r = (await goApp('workflows/export', { templateId: t.id })) ?? (await actExportWorkflow(t.id));
               if (r.ok && r.json) setExported(r.json);
               else setErr(r.error ?? (isEn ? 'Export failed' : '导出失败'));
             })}
@@ -541,7 +556,7 @@ export function WorkflowMarket({
             {isEn ? 'Export' : '导出'}
           </button>
           {!t.isBuiltin && (
-            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => simple(() => actDeleteWorkflow(t.id))}>
+            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => simple(async () => (await goApp('workflows/delete', { templateId: t.id })) ?? (await actDeleteWorkflow(t.id)))}>
               {isEn ? 'Delete' : '删除'}
             </button>
           )}
@@ -637,7 +652,7 @@ export function WorkflowMarket({
                     } catch {
                       return { ok: false, error: isEn ? 'Steps is not valid JSON' : '步骤不是合法的 JSON' };
                     }
-                    const r = await actCreateWorkflow({ ...form, steps });
+                    const r = (await goApp('workflows/create', { ...form, steps })) ?? (await actCreateWorkflow({ ...form, steps }));
                     if (r.ok) {
                       setCreating(false);
                       setForm({ name: '', description: '', persona: '', emoji: '🧩', steps: SAMPLE_STEPS });
@@ -659,7 +674,7 @@ export function WorkflowMarket({
                 className="btn btn-sm"
                 disabled={pending || !importJson.trim()}
                 onClick={() => simple(async () => {
-                  const r = await actImportWorkflow(importJson);
+                  const r = (await goApp('workflows/import', { json: importJson })) ?? (await actImportWorkflow(importJson));
                   if (r.ok) setImportJson('');
                   return r;
                 })}

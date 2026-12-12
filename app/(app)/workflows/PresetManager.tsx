@@ -29,6 +29,21 @@ export type ModelOption = { id: string; label: string; note?: string };
 export type AgentOption = { id: string; label: string; autonomous: boolean };
 export type ToolOption = { name: string; label: string; costly?: boolean; contract?: boolean };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function PresetManager({
   presets,
   agents,
@@ -57,7 +72,7 @@ export function PresetManager({
   function save(row: PresetRow) {
     setErr('');
     start(async () => {
-      const r = await actSavePreset({
+      const r = (await goApp('workflows/presets/save', {
         id: row.id || undefined,
         title: row.title,
         goal: row.goal,
@@ -65,7 +80,15 @@ export function PresetManager({
         authMode: row.authMode,
         preauthorizedTools: row.preauthorizedTools,
         providerId: row.providerId,
-      });
+      })) ?? (await actSavePreset({
+        id: row.id || undefined,
+        title: row.title,
+        goal: row.goal,
+        agentTemplateId: row.agentTemplateId,
+        authMode: row.authMode,
+        preauthorizedTools: row.preauthorizedTools,
+        providerId: row.providerId,
+      }));
       if (!r.ok) { setErr(r.error ?? (isEn ? 'Failed to save' : '没能保存')); return; }
       setEditing(null);
       router.refresh();
@@ -108,14 +131,14 @@ export function PresetManager({
               {
                 key: 'toggle',
                 label: p.enabled ? (isEn ? 'Disable' : '停用') : (isEn ? 'Enable' : '启用'),
-                onSelect: () => act(() => actTogglePreset(p.id, !p.enabled)),
+                onSelect: () => act(async () => (await goApp('workflows/presets/toggle', { id: p.id, enabled: !p.enabled })) ?? (await actTogglePreset(p.id, !p.enabled))),
               },
               {
                 key: 'delete',
                 label: isEn ? 'Delete preset' : '删除一键任务',
                 danger: true,
                 confirm: isEn ? 'Click again to delete' : '再点一次，确认删除',
-                onSelect: () => act(() => actDeletePreset(p.id)),
+                onSelect: () => act(async () => (await goApp('workflows/presets/delete', { id: p.id })) ?? (await actDeletePreset(p.id))),
               },
             ] satisfies ContextMenuItem[])}
           >
@@ -136,10 +159,10 @@ export function PresetManager({
             </span>
             <span className="row" style={{ gap: 6 }}>
               <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => setEditing(p)}>{isEn ? 'Edit' : '改'}</button>
-              <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => act(() => actTogglePreset(p.id, !p.enabled))}>
+              <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => act(async () => (await goApp('workflows/presets/toggle', { id: p.id, enabled: !p.enabled })) ?? (await actTogglePreset(p.id, !p.enabled)))}>
                 {p.enabled ? (isEn ? 'Disable' : '停用') : (isEn ? 'Enable' : '启用')}
               </button>
-              <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => act(() => actDeletePreset(p.id))}>{isEn ? 'Delete' : '删'}</button>
+              <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => act(async () => (await goApp('workflows/presets/delete', { id: p.id })) ?? (await actDeletePreset(p.id)))}>{isEn ? 'Delete' : '删'}</button>
             </span>
           </div>
         ))}

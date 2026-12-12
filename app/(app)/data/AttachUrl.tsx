@@ -8,6 +8,20 @@ import { useI18n } from '@/lib/i18n';
 
 // 给缺发布链接的记录行内补链接：解析出作品 ID 后这条记录才进入自动回流集合。
 // 与 MetricsUpdater 同构（行内展开、useTransition、成功后 router.refresh）。
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function AttachUrl({ publishId }: { publishId: string }) {
   const { lang } = useI18n();
   const [open, setOpen] = useState(false);
@@ -19,7 +33,7 @@ export function AttachUrl({ publishId }: { publishId: string }) {
   function submit() {
     setErr('');
     start(async () => {
-      const r = await actAttachPublishUrl(publishId, url);
+      const r = (await goApp('data/attach-url', { publishId, url })) ?? await actAttachPublishUrl(publishId, url);
       if (!r.ok) {
         setErr(r.error ?? (lang === 'en' ? 'Failed to attach link' : '补链接失败'));
         return;

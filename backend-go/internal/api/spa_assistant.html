@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>执行过程 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+textarea{width:100%;min-height:70px;padding:10px;border:1px solid var(--line);border-radius:8px;font:13.5px/1.7 inherit}
+pre{white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px;font-size:12.5px;max-height:300px;overflow:auto}
+</style></head><body><main>
+<h1>执行过程</h1><p class="sub">样板页（Go SPA）：看一次执行的步骤与等待点；下方问答走既有 /api/chat/stream 流式（无工具、查不到实时数据会如实说）。派活/确认/追问/终止仍在正式页（Go 会话端点未迁），本页不假执行。此页不接管 /assistant 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<div class="card"><b>派活给 AI 执行</b>
+<div class="small muted">页面派发（来源固定 manual）：直接跑完 / 预授权所选工具 / 每一步先问我。无模型渠道时如实报错，不假装开始；待确认的步骤去运行样板页确认，或在本页下方处理。</div>
+<div style="margin:6px 0"><textarea id="dg-goal" placeholder="交代要做的事…"></textarea></div>
+<div class="small"><select id="dg-mode"><option value="unattended">直接跑完</option><option value="confirm_each">每一步先问我</option><option value="preauthorized">预授权（工具名逗号分隔）</option></select> <input id="dg-pre" placeholder="预授权工具名，如 create_draft" style="padding:6px;border:1px solid var(--line);border-radius:6px"> <input id="dg-model" placeholder="模型渠道 ID（留空 auto）" style="padding:6px;border:1px solid var(--line);border-radius:6px"></div>
+<div style="margin-top:6px"><button class="btn primary" id="dg-go">派活</button> <span class="small muted" id="dg-out"></span></div>
+</div>
+<div class="card"><b>问 AI（流式）</b><textarea id="q" placeholder="问一句…"></textarea><div style="margin-top:6px"><button class="btn primary" id="ask">发送</button> <button class="btn" id="stop" disabled>断开</button> <span class="small muted">断开后后端按既有口径收尾，不补发完成帧。</span></div><pre id="ans" style="display:none"></pre></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/assistant/overview'+location.search); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='';
+  if(d.waiting)h+='<div class="card">⏸ 有一次执行停在「等你确认」：<b>'+esc(d.waiting.goal)+'</b><div class="small muted">确认/拒绝在正式页处理（会话端点未迁）。</div></div>';
+  if(d.detail){ const dt=d.detail;
+    h+='<div class="card"><b>执行详情</b> <span class="badge">'+esc(dt.status)+'</span><div class="small muted">'+esc(dt.goal)+'</div>'+(dt.answer?'<pre>'+esc(dt.answer)+'</pre>':'')+(dt.error?'<p class="err small">'+esc(dt.error)+'</p>':'')+(dt.steps.length?dt.steps.map(st=>'<div class="item small">#'+st.seq+' '+esc(st.kind)+' '+esc(st.tool||'')+' '+(st.ok?'✓':'✗')+'</div>').join(''):'<p class="muted small">暂无步骤流水。</p>')+'</div>';
+  } else h+='<div class="card muted">带 ?run= 打开可看某次执行过程；或去运行记录里选一条。</div>';
+  h+='<div class="card"><b>AI 可用工具（'+d.tools.length+'）</b>'+d.tools.map(t=>'<div class="item small"><b>'+esc(t.label)+'</b> <span class="badge">'+esc(t.name)+'</span>'+(t.write?'<span class="badge">写</span>':'')+(t.costly?'<span class="badge">高成本</span>':'')+(t.contract?'<span class="badge">签约类</span>':'')+'<div class="muted">'+esc(t.description)+'</div></div>').join('')+'</div>';
+  box.innerHTML=h;
+}
+let ctrl=null;
+document.getElementById('ask').onclick=async()=>{
+  const q=document.getElementById('q').value.trim(); if(!q)return;
+  const ans=document.getElementById('ans'); ans.style.display='block'; ans.textContent='';
+  ctrl=new AbortController();
+  document.getElementById('stop').disabled=false;
+  try{
+    const resp=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q}),signal:ctrl.signal});
+    if(!resp.ok){ ans.textContent='请求失败 '+resp.status+'（无可用模型渠道时服务端如实回 501，不假答）'; return; }
+    const reader=resp.body.getReader(); const dec=new TextDecoder(); let buf='';
+    while(true){ const {done,value}=await reader.read(); if(done)break; buf+=dec.decode(value,{stream:true});
+      let i; while((i=buf.indexOf('\n\n'))>=0){ const fr=buf.slice(0,i); buf=buf.slice(i+2);
+        for(const line of fr.split('\n')){ if(!line.startsWith('data: '))continue; const payload=line.slice(6); if(payload==='[DONE]')continue;
+          try{ ans.textContent+=JSON.parse(payload); }catch(e){} } } }
+  }catch(e){ if(e.name!=='AbortError') ans.textContent+='\n[连接中断]'; }
+  document.getElementById('stop').disabled=true;
+};
+document.getElementById('stop').onclick=()=>{ if(ctrl)ctrl.abort(); };
+load();
+
+document.getElementById('dg-go').onclick=async()=>{ const out=document.getElementById('dg-out'); const mode=document.getElementById('dg-mode').value; const body={goal:document.getElementById('dg-goal').value,authMode:mode}; if(mode==='preauthorized')body.preauthorizedTools=document.getElementById('dg-pre').value.split(',').map(s=>s.trim()).filter(Boolean); const mid=document.getElementById('dg-model').value.trim(); if(mid)body.modelId=mid; const r=await fetch('/api/app/assistant/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const d=await r.json().catch(()=>({})); out.textContent=d.ok?('已派活：'+d.runId+'（状态 '+d.status+'）去运行样板页看进度与确认'):(d.error||('失败 '+r.status)); if(d.ok&&typeof load==='function')load(); };
+</script></main></body></html>

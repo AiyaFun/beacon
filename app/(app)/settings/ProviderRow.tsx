@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { actTestProvider, actDeleteProvider, actSetDefault } from './actions';
+import { goSettingsPost } from './go-api';
 
 // 单个 BYOK 渠道的操作条：连通性测试 / 设为默认 / 删除。
 export function ProviderRow({ id, isDefault }: { id: string; isDefault: boolean }) {
@@ -40,18 +41,18 @@ export function ProviderRow({ id, isDefault }: { id: string; isDefault: boolean 
 
   return (
     <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-      <button className="btn btn-sm" disabled={pending} onClick={() => run(() => actTestProvider(id), 'test')}>
+      <button className="btn btn-sm" disabled={pending} onClick={() => run(async () => (await goSettingsPost<{ ok?: boolean; status?: string; detail?: string }>('/api/app/settings/keys/providers/test', { id })) ?? await actTestProvider(id), 'test')}>
         {pending ? (isEn ? 'Testing…' : '测试中…') : (isEn ? 'Test Connection' : '连通性测试')}
       </button>
       {!isDefault && (
-        <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => actSetDefault(id), 'default')}>
+        <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(async () => (await goSettingsPost<{ ok?: boolean }>('/api/app/settings/keys/providers/set-default', { id })) ?? await actSetDefault(id), 'default')}>
           {isEn ? 'Set as Default' : '设为默认'}
         </button>
       )}
       <button
         className="btn btn-sm btn-ghost"
         disabled={pending}
-        onClick={() => run(() => actDeleteProvider(id), 'delete', isEn ? 'Are you sure you want to delete this channel? This action cannot be undone.' : '确认删除该渠道？此操作不可撤销。')}
+        onClick={() => run(async () => (await goSettingsPost<{ ok?: boolean }>('/api/app/settings/keys/providers/delete', { id })) ?? await actDeleteProvider(id), 'delete', isEn ? 'Are you sure you want to delete this channel? This action cannot be undone.' : '确认删除该渠道？此操作不可撤销。')}
         style={{ color: 'var(--red)' }}
       >
         {isEn ? 'Delete' : '删除'}

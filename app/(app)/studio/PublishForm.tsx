@@ -9,6 +9,21 @@ import { platformName } from '@/lib/constants';
 import { actRegisterPublish } from './actions';
 import { useI18n } from '@/lib/i18n';
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function PublishForm({ draftId }: { draftId: string }) {
   const { lang } = useI18n();
   const router = useRouter();
@@ -22,7 +37,7 @@ export function PublishForm({ draftId }: { draftId: string }) {
   function submit() {
     start(async () => {
       setMsg('');
-      const r = await actRegisterPublish(draftId, { url: url.trim() || undefined, aigcConfirmed });
+      const r = (await goApp('studio/register-publish', { draftId, url: url.trim() || undefined, aigcConfirmed })) ?? (await actRegisterPublish(draftId, { url: url.trim() || undefined, aigcConfirmed }));
       if (!r.ok) {
         setMsg(r.error ?? (lang === 'en' ? 'Failed to log publish' : '登记失败'));
         return;

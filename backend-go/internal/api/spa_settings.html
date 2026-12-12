@@ -1,0 +1,262 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex"/>
+<title>设置（SPA 样板）| 烽火台</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--surface-2:#f0f2f5;--border:#e5e7eb;--text:#1a1d21;--text-2:#5b6370;--brand:#e8552d;--brand-soft:#fdece6;--green:#16a34a;--amber:#ca8a04;--red:#dc2626;--radius:12px;--font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.65}
+main{max-width:900px;margin:0 auto;padding:24px 20px 64px}.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+.small{font-size:.85rem}.muted{color:var(--text-2)}.btn{background:var(--brand);color:#fff;border:0;padding:7px 14px;border-radius:8px;cursor:pointer;font:inherit}.btn.ghost{background:var(--surface-2);color:var(--text)}.btn.sm{padding:4px 10px;font-size:.82rem}
+input,select{padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font:inherit}table{width:100%;border-collapse:collapse}td,th{border-top:1px solid var(--surface-2);padding:6px 8px;text-align:left;font-size:.9rem}
+.err{color:var(--red)}.ok{color:var(--green)}code{background:var(--surface-2);padding:1px 5px;border-radius:4px;word-break:break-all}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:var(--surface-2);color:var(--text-2)}.badge-brand{background:var(--brand-soft);color:var(--brand)}.badge-green{background:#e7f6ec;color:var(--green)}.badge-amber{background:#fbf4e0;color:var(--amber)}
+nav.tabs{display:flex;gap:8px;margin:12px 0}nav.tabs a{padding:6px 12px;border-radius:16px;background:var(--surface);border:1px solid var(--border);color:var(--text);text-decoration:none}nav.tabs a.active{background:var(--brand);color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row-between{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.grid-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}.stat b{font-size:1.3rem}
+</style></head><body><main>
+<h1>系统设置 <span class="small muted">SPA 样板（Go REST 承接验证面，非正式设置页）</span></h1>
+<p class="small muted" id="who">正在确认登录态…</p>
+<nav class="tabs">
+<a href="/app-spa/settings" data-nav="main">运行设置</a>
+<a href="/app-spa/settings/keys" data-nav="keys">接入与密钥</a>
+<a href="/app-spa/settings/account" data-nav="account">账号与安全</a>
+</nav>
+<div id="view"><p class="small muted">加载中…</p></div>
+<p class="small muted">正式设置页仍在 Next（/settings）。本样板逐卡对照清单见 docs/页面Go承接方案.md 第六节。</p>
+
+<script>
+async function j(url, opts){
+  const res = await fetch(url, Object.assign({headers:{'content-type':'application/json'}}, opts||{}));
+  const data = await res.json().catch(()=>({ok:false,error:'响应解析失败'}));
+  return {status: res.status, data};
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const view = location.pathname.endsWith('/keys') ? 'keys' : location.pathname.endsWith('/account') ? 'account' : 'main';
+document.querySelectorAll('[data-nav]').forEach(a => { if(a.getAttribute('data-nav')===view) a.classList.add('active'); });
+
+async function main(){
+  const me = await j('/api/app/me');
+  if(me.status === 401){ location.replace('/login?next='+encodeURIComponent(location.pathname)); return; }
+  if(!me.data.ok){ document.getElementById('who').innerHTML = '<span class="err">'+esc(me.data.error||'会话确认失败')+'</span>'; return; }
+  const m = me.data.me;
+  document.getElementById('who').textContent = '已登录：' + (m.memberName || m.memberId) + ' · 角色 ' + m.role + ' · 套餐 ' + (m.plan || '—');
+  if(view==='main') return renderMain();
+  if(view==='keys') return renderKeys();
+  return renderAccount();
+}
+
+function errBox(data, status){ return '<p class="small err">'+esc(data.error||('加载失败 '+status))+'</p>'; }
+
+async function renderMain(){
+  const {status, data} = await j('/api/app/settings');
+  const box = document.getElementById('view');
+  if(!data.ok){ box.innerHTML = errBox(data, status); return; }
+  const st = data.stats;
+  let h = '<div class="grid-stats">' +
+    '<div class="stat"><div class="small muted">模型渠道</div><b>'+st.providers+'</b><div class="small muted">去「接入与密钥」管理</div></div>' +
+    '<div class="stat"><div class="small muted">启用中的任务</div><b>'+st.enabledJobs+'</b><div class="small muted">共 '+st.totalJobs+' 项</div></div>' +
+    '<div class="stat"><div class="small muted">最近失败任务</div><b>'+st.failedRecently+'</b><div class="small muted">看下方任务详情</div></div>' +
+    '<div class="stat"><div class="small muted">热榜数据源</div><b>'+st.hotSourceCount+'</b><div class="small muted">含降级链路</div></div></div>';
+
+  h += '<div class="card"><h2>🤖 自动化任务</h2><p class="small muted">每日推荐 / 数据同步 / 自动复盘等定时任务的开关 · 可关可调可见</p>';
+  for(const it of data.automation.items){
+    const on = !!data.automation.config[it.key];
+    const last = it.job ? data.automation.lastRuns[it.job] : null;
+    h += '<div class="row-between" style="padding:8px 0;border-top:1px solid var(--surface-2)"><div><b class="small">'+esc(it.label)+'</b>' +
+      (it.advanced ? ' <span class="badge">高级</span>' : '') +
+      '<div class="small muted">'+esc(it.desc)+'</div>' +
+      (last ? '<div class="small muted">上次运行：'+esc(last.status)+' · '+esc(last.at)+(last.detail ? ' · '+esc(last.detail) : '')+'</div>' : (it.job ? '<div class="small muted">上次运行：未运行</div>' : '<div class="small muted">事件驱动，无定时运行</div>')) +
+      '</div><div class="row"><button class="btn ghost sm" data-toggle="'+esc(it.key)+'" data-on="'+(on?1:0)+'">'+(on?'开':'关')+'</button>' +
+      (it.job ? '<button class="btn ghost sm" data-run="'+esc(it.job)+'">立即运行</button>' : '') + '</div></div>';
+  }
+  h += '<p class="small err" id="auto-err"></p></div>';
+
+  h += '<div class="card"><h2>竞对数据源</h2><p class="small muted">每个平台现在到底取不取得到数据 · 服务端 / 要插件 / 没有</p>';
+  for(const c of data.competitorBoard){
+    const meta = c.status==='server' ? ['服务端可取','badge-green'] : c.status==='plugin' ? ['要装采集助手','badge-amber'] : ['暂无数据源','badge'];
+    h += '<div class="row-between" style="padding:5px 0"><span class="small">'+esc(c.name)+' <span class="badge '+meta[1]+'">'+meta[0]+'</span></span><span class="small muted">'+esc(c.platform)+'</span></div>';
+  }
+  h += '<p class="small muted">标着<b>暂无数据源</b>的平台，现在加了竞对也不会有数据——这不是故障，是这条通道还不存在。</p></div>';
+
+  h += '<div class="card"><h2>热榜数据源</h2><p class="small muted">实时探测（60 秒缓存）：真发请求看健康，失败如实标异常与原因</p>';
+  const boards=[...(data.hotSources||[])];
+  if(data.rsshub) boards.push({...data.rsshub,name:'自建 RSSHub（备用通道）'});
+  for(const s of boards){
+    h += '<div class="row-between" style="padding:5px 0"><span class="small">'+esc(s.name)+' <span class="badge">'+esc(s.kind)+'</span></span><span class="small muted">'+(s.configured ? (s.ok?'正常':'异常'+(s.detail?' · '+esc(s.detail):'')) : '未配置'+(s.detail?' · '+esc(s.detail):''))+'</span></div>';
+  }
+  h += '<div class="row-between" style="padding:5px 0"><span class="small">语义向量（记忆召回 / 话题聚类 / 选题粗排） <span class="badge">'+(data.embed.mocked?'哈希近似':esc(data.embed.model||'真实嵌入模型'))+'</span></span><span class="small muted">'+(data.embed.mocked?'未配嵌入模型，按字面相似度近似':'真实嵌入模型')+'</span></div>';
+  h += '<p class="small muted"><b>数据来源透明披露：</b>竞对监控仅采集各平台已公开发布的账号与作品信息，不获取任何非公开数据、不托管平台凭证。若你是被监控账号主体，可 <a href="/legal/data-request" target="_blank">申请移除监控 →</a></p></div>';
+  box.innerHTML = h;
+
+  box.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', async () => {
+    const key = btn.getAttribute('data-toggle'), on = btn.getAttribute('data-on')==='1';
+    btn.disabled = true;
+    const r = await j('/api/app/settings/automation/set', {method:'POST', body: JSON.stringify({patch: {[key]: !on}})});
+    if(!r.data.ok){ document.getElementById('auto-err').textContent = r.data.error || '设置失败'; btn.disabled = false; return; }
+    renderMain();
+  }));
+  box.querySelectorAll('[data-run]').forEach(btn => btn.addEventListener('click', async () => {
+    btn.disabled = true; btn.textContent = '运行中…';
+    const r = await j('/api/app/settings/automation/run-now', {method:'POST', body: JSON.stringify({job: btn.getAttribute('data-run')})});
+    if(!r.data.ok){ document.getElementById('auto-err').textContent = r.data.error || '运行失败'; }
+    renderMain();
+  }));
+}
+
+const VENDORS = ['deepseek','qwen','kimi','glm','hunyuan','doubao','baichuan','minimax','yi','spark','stepfun','sensenova','openai','claude','gemini','groq','mistral','perplexity','together','deepinfra','custom'];
+const FNS = [['scoring','选题打分'],['generation','内容生成'],['advisor','智囊团会诊'],['chat','AI 助手对话'],['diagnosis','算法教练诊断/优化'],['video','视频理解'],['image','封面生图'],['agent','执行模式（任务台派活）']];
+
+async function renderKeys(){
+  const {status, data} = await j('/api/app/settings/keys');
+  const box = document.getElementById('view');
+  if(!data.ok){ box.innerHTML = errBox(data, status); return; }
+  const st = data.stats;
+  let h = '<div class="grid-stats">' +
+    '<div class="stat"><div class="small muted">模型渠道</div><b>'+st.providers+'</b><div class="small muted">'+st.okCount+' 条连通正常</div></div>' +
+    '<div class="stat"><div class="small muted">生图能力</div><b>'+(st.arkReady?'已就绪':'未配')+'</b><div class="small muted">'+(st.arkReady?'复用你的方舟 Key':'需要一条火山方舟渠道')+'</div></div>' +
+    '<div class="stat"><div class="small muted">机器人</div><b>'+st.botActive+'</b><div class="small muted">共 '+st.botTotal+' 个 · 去「消息渠道」配置</div></div></div>';
+  h += '<p><button class="btn ghost" id="check-all">一键体检全部渠道</button> <span class="small" id="check-out"></span></p>';
+
+  h += '<div class="card"><h2>模型渠道（BYOK）</h2><p class="small muted">加密存储 · 只写不读 · 列表只回掩码（前4后4）</p>';
+  if(!data.providers.length) h += '<p class="small muted">🔌 还没有配置模型渠道，用下方表单添加你的第一把 Key。</p>';
+  for(const p of data.providers){
+    let routing = {};
+    try{ routing = JSON.parse(p.routing||'{}'); }catch(_){}
+    h += '<div class="card" style="box-shadow:none;background:var(--surface-2)"><div class="row"><b>'+esc(p.label)+'</b><span class="badge">'+esc(p.vendor)+'</span>' +
+      (p.isDefault?'<span class="badge badge-brand">默认</span>':'') +
+      '<span class="badge '+(p.status==='ok'?'badge-green':p.status==='failed'?'':'badge-amber')+'">'+esc(p.status)+'</span></div>' +
+      '<div class="small muted">模型 '+esc(p.model)+' · Key <code>'+esc(p.maskedKey)+'</code> · '+esc(p.baseUrl)+'</div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn ghost sm" data-test="'+esc(p.id)+'">测试连通</button>' +
+      (p.isDefault?'':'<button class="btn ghost sm" data-default="'+esc(p.id)+'">设为默认</button>') +
+      '<button class="btn ghost sm" data-del="'+esc(p.id)+'">删除</button> <span class="small" data-out="'+esc(p.id)+'"></span></div></div>';
+  }
+  h += '<h3>功能路由</h3>';
+  for(const [fn, label] of FNS){
+    let cur = '';
+    for(const p of data.providers){ let rt={}; try{ rt=JSON.parse(p.routing||'{}'); }catch(_){} if(rt[fn]===p.id) cur=p.id; }
+    h += '<div class="row" style="margin:6px 0"><span class="small" style="min-width:170px">'+label+'</span><select data-route="'+fn+'"><option value="">跟随默认渠道</option>' +
+      data.providers.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===cur?' selected':'')+'>'+esc(p.label)+'</option>').join('') + '</select></div>';
+  }
+  h += '<h3>添加渠道</h3><div class="row"><input id="pv-label" placeholder="渠道名称（自定义标识）"/><select id="pv-vendor">' +
+    VENDORS.map(v=>'<option>'+v+'</option>').join('') + '</select><input id="pv-model" placeholder="模型名"/><input id="pv-key" type="password" placeholder="API Key（只写不读）"/><button class="btn" id="pv-add">添加</button></div>' +
+    '<p class="small muted">端点由平台按供应商锁定（白名单），不在此填 baseUrl。</p><p class="small err" id="pv-err"></p></div>';
+
+  const ing = data.ingest || {active:[],revoked:[]};
+  h += '<div class="card"><h2>插件采集令牌</h2><p class="small muted">给浏览器插件/桌面端用的工作区采集令牌。</p>';
+  if(ing.hasLegacyToken) h += '<p class="small">存在旧版工作区令牌。</p>';
+  h += '<div id="ing-list">';
+  if(!ing.active.length) h += '<p class="small muted">暂无有效令牌。</p>';
+  for(const t of ing.active){
+    h += '<p class="small"><b>'+esc(t.label||'未命名')+'</b> <code>'+esc(t.token)+'</code> <span class="muted">'+esc(t.createdAt)+(t.memberName?' · '+esc(t.memberName):'')+(t.lastUsedAt?' · 最近使用 '+esc(t.lastUsedAt):' · 未使用')+'</span> <button class="btn ghost sm" data-ing-revoke="'+esc(t.id)+'">吊销</button></p>';
+  }
+  if(ing.revoked && ing.revoked.length){
+    h += '<p class="small muted">已吊销：</p>';
+    for(const t of ing.revoked){
+      h += '<p class="small muted">'+esc(t.label||'未命名')+' · '+esc(t.createdAt)+'</p>';
+    }
+  }
+  h += '</div><p><button class="btn" id="ing-issue">签发新令牌</button> <span class="small err" id="ing-err"></span></p></div>';
+
+  h += '<div class="card"><h2>发布通道</h2>';
+  for(const pf of ['wechat','weibo']){
+    const c = data.publishCreds[pf];
+    h += '<div style="border-top:1px solid var(--surface-2);padding:10px 0"><b class="small">'+(pf==='wechat'?'公众号':'微博')+'</b> ' +
+      (c ? '<span class="badge badge-green">'+esc(c.status)+'</span> <span class="small muted">AppID '+esc(c.appId)+'</span>' : '<span class="badge">未配</span>') +
+      '<div class="row" style="margin-top:6px"><input id="pc-'+pf+'-appid" placeholder="AppID"/><input id="pc-'+pf+'-secret" type="password" placeholder="AppSecret（只写不读）"/>' +
+      '<button class="btn ghost sm" data-pc-save="'+pf+'">保存</button>' + (c?'<button class="btn ghost sm" data-pc-del="'+pf+'">删除</button><button class="btn ghost sm" data-pc-test="'+pf+'">测试</button>':'') +
+      ' <span class="small" data-pc-out="'+pf+'"></span></div></div>';
+  }
+  h += '</div>';
+  box.innerHTML = h;
+
+  const out = (id) => document.querySelector('[data-out="'+id+'"]');
+  box.querySelectorAll('[data-test]').forEach(b=>b.addEventListener('click',async()=>{ const o=out(b.getAttribute('data-test')); o.textContent='测试中…'; const r=await j('/api/app/settings/keys/providers/test',{method:'POST',body:JSON.stringify({id:b.getAttribute('data-test')})}); o.textContent=r.data.ok?'连通正常':(r.data.error||'测试失败'); o.className='small '+(r.data.ok?'ok':'err'); }));
+  box.querySelectorAll('[data-default]').forEach(b=>b.addEventListener('click',async()=>{ const r=await j('/api/app/settings/keys/providers/set-default',{method:'POST',body:JSON.stringify({id:b.getAttribute('data-default')})}); if(r.data.ok) renderKeys(); else alert(r.data.error||'失败'); }));
+  box.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{ if(!confirm('删除这条渠道？'))return; const r=await j('/api/app/settings/keys/providers/delete',{method:'POST',body:JSON.stringify({id:b.getAttribute('data-del')})}); if(r.data.ok) renderKeys(); else alert(r.data.error||'失败'); }));
+  box.querySelectorAll('[data-route]').forEach(sel=>sel.addEventListener('change',async()=>{ const r=await j('/api/app/settings/keys/providers/set-routing',{method:'POST',body:JSON.stringify({fn:sel.getAttribute('data-route'),providerId:sel.value})}); if(!r.data.ok) alert(r.data.error||'路由设置失败'); }));
+  document.getElementById('pv-add').addEventListener('click',async()=>{
+    const r=await j('/api/app/settings/keys/providers/add',{method:'POST',body:JSON.stringify({label:document.getElementById('pv-label').value,vendor:document.getElementById('pv-vendor').value,model:document.getElementById('pv-model').value,apiKey:document.getElementById('pv-key').value})});
+    if(!r.data.ok){ document.getElementById('pv-err').textContent=r.data.error||'添加失败'; return; }
+    renderKeys();
+  });
+  document.getElementById('check-all').addEventListener('click',async()=>{ const o=document.getElementById('check-out'); o.textContent='体检中…'; const r=await j('/api/app/settings/keys/check-all',{method:'POST',body:'{}'}); if(!r.data.ok){ o.textContent=r.data.error||'体检失败'; o.className='small err'; return; } const rows=(r.data.report&&r.data.report.rows)||[]; const meta={ok:['正常','var(--ok)'],warn:['注意','#b45309'],fail:['不通','var(--err)'],idle:['未配','var(--mut)']}; let h='<div style="margin-top:10px">'; for(const row of rows){ const m=meta[row.state]||meta.idle; h+='<div class="row"><div><div class="nm">'+esc(row.name)+'</div><div class="sub">'+esc(row.detail||'')+(row.fix?' · 怎么办：'+esc(row.fix):'')+'</div></div><span class="badge" style="color:'+m[1]+'">'+m[0]+'</span></div>'; } h+='</div>'; o.innerHTML=h; o.className='small'; });
+  const ingIssue=document.getElementById('ing-issue');
+  if(ingIssue) ingIssue.addEventListener('click',async()=>{ const r=await j('/api/app/settings/ingest/issue',{method:'POST',body:'{}'}); if(!r.data.ok){ document.getElementById('ing-err').textContent=r.data.error||'签发失败'; return; } renderKeys(); });
+  box.querySelectorAll('[data-ing-revoke]').forEach(b=>b.addEventListener('click',async()=>{ const r=await j('/api/app/settings/ingest/revoke',{method:'POST',body:JSON.stringify({id:b.getAttribute('data-ing-revoke')})}); if(r.data.ok) renderKeys(); else alert(r.data.error||'吊销失败'); }));
+  box.querySelectorAll('[data-pc-save]').forEach(b=>b.addEventListener('click',async()=>{ const pf=b.getAttribute('data-pc-save'); const o=document.querySelector('[data-pc-out="'+pf+'"]'); const r=await j('/api/app/settings/keys/publish-credential/save',{method:'POST',body:JSON.stringify({platform:pf,appId:document.getElementById('pc-'+pf+'-appid').value,appSecret:document.getElementById('pc-'+pf+'-secret').value})}); o.textContent=r.data.ok?'已保存':(r.data.error||'保存失败'); o.className='small '+(r.data.ok?'ok':'err'); if(r.data.ok) renderKeys(); }));
+  box.querySelectorAll('[data-pc-del]').forEach(b=>b.addEventListener('click',async()=>{ const pf=b.getAttribute('data-pc-del'); const r=await j('/api/app/settings/keys/publish-credential/delete',{method:'POST',body:JSON.stringify({platform:pf})}); if(r.data.ok) renderKeys(); else alert(r.data.error||'删除失败'); }));
+  box.querySelectorAll('[data-pc-test]').forEach(b=>b.addEventListener('click',async()=>{ const pf=b.getAttribute('data-pc-test'); const o=document.querySelector('[data-pc-out="'+pf+'"]'); o.textContent='测试中…'; const r=await j('/api/app/settings/keys/publish-credential/test',{method:'POST',body:JSON.stringify({platform:pf})}); o.textContent=r.data.ok?'连通正常':(r.data.error||'测试失败'); o.className='small '+(r.data.ok?'ok':'err'); }));
+}
+
+async function renderAccount(){
+  const {status, data} = await j('/api/app/settings/account');
+  const box = document.getElementById('view');
+  if(!data.ok){ box.innerHTML = errBox(data, status); return; }
+  let h = '';
+  h += '<div class="card"><h2>登录方式</h2>' +
+    '<p class="small">手机号: '+(data.maskedPhone?'<b>'+esc(data.maskedPhone)+'</b>':'未绑定')+'</p>' +
+    '<p class="small">微信: '+(data.wechatBound?'已绑定':(data.wechatEnabled?'未绑定':'未启用'))+'</p>' +
+    (data.hasPassword?'<p class="small">本机密码：已设置</p>':'') +
+    '<p class="small muted">绑定/换绑需短信验证码：发码通道走 Next 账号页完成（Go 侧发码为受控闸门，本样板不发真实短信）。</p>' +
+    '<p><a class="btn ghost" href="/settings/account">去 Next 账号页处理绑定</a></p></div>';
+  h += '<div class="card"><h2>隐私与数据安全声明</h2><p class="small muted">我们只采集各平台已公开发布的信息，不托管你的平台登录凭证；模型 Key 加密存储、只写不读。全文见 <a href="/legal/privacy" target="_blank">隐私政策</a>。</p></div>';
+  h += '<div class="card"><h2>数据与注销</h2>' +
+    (data.canExport ? '<p><a class="btn" href="/api/account/export">下载数据导出包（JSON）</a></p>' : '<p class="small muted">当前角色无导出权限（需 owner/admin）。</p>') +
+    '<p><button class="btn ghost" id="del-preview">查看注销将删除的数据清单</button> <span class="small" id="del-out"></span></p>' +
+    '<div id="del-list"></div>' +
+    '<div id="del-exec" style="margin-top:10px"><p class="small" style="color:var(--err)"><b>注销执行（不可撤销）</b></p>' +
+    '<p class="small muted">先看上方清单再执行。需手动输入 DELETE 二次确认，并调用 Go 双闸端点；闸未开时服务端会如实拒绝（默认关闭），不会真删。</p>' +
+    '<p><input id="del-confirm" placeholder="输入 DELETE 确认" maxlength="10"/> <button class="btn" id="del-go" disabled>执行注销</button></p>' +
+    '<p class="small" id="del-exec-out"></p></div></div>';
+  if(data.apiTokensEnabled){
+    h += '<div class="card"><h2>对外调用令牌</h2><div id="tokens"><p class="small muted">加载中…</p></div>' +
+      '<p><input id="tk-label" maxlength="40" placeholder="给它起个名字，如「我的 Mac mini」"/> <button class="btn" id="tk-issue">签一枚</button></p><p class="small err" id="tk-err"></p><p class="small" id="tk-new"></p></div>';
+  }
+  box.innerHTML = h;
+  document.getElementById('del-preview').addEventListener('click', async () => {
+    const o=document.getElementById('del-out'); o.textContent='统计中…';
+    const r=await j('/api/app/settings/account/deletion-preview',{method:'POST',body:'{}'});
+    if(!r.data.ok){ o.textContent=r.data.error||'预览失败'; o.className='small err'; return; }
+    o.textContent=''; o.className='small';
+    document.getElementById('del-list').innerHTML='<pre class="small muted" style="white-space:pre-wrap">'+esc(JSON.stringify(r.data, null, 1).slice(0,1500))+'</pre>';
+  });
+  const delInput=document.getElementById('del-confirm'), delBtn=document.getElementById('del-go');
+  delInput.addEventListener('input',()=>{ delBtn.disabled = delInput.value!=='DELETE'; });
+  delBtn.addEventListener('click', async () => {
+    const o=document.getElementById('del-exec-out'); o.textContent='执行中…'; o.className='small';
+    const r=await j('/api/app/settings/account/delete',{method:'POST',body:JSON.stringify({confirm:delInput.value})});
+    if(r.data.ok){ o.innerHTML='注销已执行，正在退出…'; setTimeout(()=>location.href='/login', 800); }
+    else { o.textContent=r.data.error||'注销未执行'; o.className='small err'; }
+  });
+  if(data.apiTokensEnabled){
+    const loadTokens = async () => {
+      const tb=document.getElementById('tokens');
+      const r=await j('/api/app/settings/api-tokens');
+      if(!r.data.ok){ tb.innerHTML='<p class="small err">'+esc(r.data.error||'加载失败')+'</p>'; return; }
+      const rows=r.data.tokens||[];
+      tb.innerHTML = rows.length ? '<table><tr><th>名称</th><th>前缀</th><th>创建时间</th><th></th></tr>'+rows.map(t=>'<tr><td>'+esc(t.label)+'</td><td><code>'+esc(t.prefix)+'…</code></td><td class="small">'+esc(t.createdAt)+'</td><td><button class="btn ghost sm" data-revoke="'+esc(t.id)+'">吊销</button></td></tr>').join('')+'</table>' : '<p class="small muted">还没有签过令牌。</p>';
+      tb.querySelectorAll('[data-revoke]').forEach(b=>b.addEventListener('click',async()=>{ const rr=await j('/api/app/settings/api-tokens/revoke',{method:'POST',body:JSON.stringify({id:b.getAttribute('data-revoke')})}); if(rr.data.ok) loadTokens(); else document.getElementById('tk-err').textContent=rr.data.error||'吊销失败'; }));
+    };
+    loadTokens();
+    document.getElementById('tk-issue').addEventListener('click',async()=>{
+      const r=await j('/api/app/settings/api-tokens',{method:'POST',body:JSON.stringify({label:document.getElementById('tk-label').value})});
+      if(!r.data.ok){ document.getElementById('tk-err').textContent=r.data.error||'签发失败'; return; }
+      document.getElementById('tk-new').innerHTML='新令牌（只显示一次）：<code>'+esc(r.data.token)+'</code>';
+      loadTokens();
+    });
+  }
+}
+main();
+</script>
+</main><script>window.__EN_DICT__={"保存": "Save", "保存失败": "Failed to save", "删除": "Delete", "去「接入与密钥」管理": "Manage in API Keys", "吊销": "Revoke", "含降级链路": "Includes fallback routes", "启用中的任务": "Active Jobs", "哈希近似": "Hash Approx", "失败": "Failed", "对外调用令牌": "Outbound API Tokens", "已保存": "Saved", "已绑定": "Bound", "微博": "Weibo", "接入与密钥": "API Keys & Channels", "暂无数据源": "No Data Source", "最近失败任务": "Recent Failures", "服务端可取": "Server Scraped", "未配嵌入模型，按字面相似度近似": "No embedding model configured, approx via literal similarity", "未配置": "Not Configured", "模型渠道": "Model Channels", "正常": "Normal", "每个平台现在到底取不取得到数据 · 服务端 / 要插件 / 没有": "Data retrieval readiness across platforms · Server / Extension / None", "每日推荐 / 数据同步 / 自动复盘等定时任务的开关 · 可关可调可见": "Scheduled jobs for daily recommendations, sync & weekly review", "测试中…": "Testing…", "测试连通": "Test Connection", "添加失败": "Failed to add channel", "添加渠道": "Add Channel", "热榜数据源": "Hotlist Sources", "登录方式": "Login Methods", "真实嵌入模型": "Live embedding model", "立即运行": "Run Now", "竞对数据源": "Competitor Data Sources", "签发失败": "Failed to issue token", "自建 RSSHub（备用通道）": "Self-hosted RSSHub (Backup Channel)", "要装采集助手": "Extension Needed", "设为默认": "Set as Default", "设置失败": "Setup failed", "语义向量（记忆召回 / 话题聚类 / 选题粗排）": "Semantic Vectors (Memory Recall / Topic Clustering / Screening)", "账号与安全": "Account & Security", "运行中…": "Running…", "连通正常": "Connected successfully", "高级": "Advanced", "🤖 自动化任务": "🤖 Automated Background Tasks", "系统设置": "System Settings", "运行设置": "Runtime Settings", "功能路由": "Function Routing", "模型渠道（BYOK）": "Model Channels (BYOK)", "生图能力": "Image Gen", "已就绪": "Ready", "未配": "Unconfigured", "复用你的方舟 Key": "Reusing Volcengine Ark Key", "需要一条火山方舟渠道": "Requires Volcengine Ark channel", "机器人": "Bots", "去「消息渠道」配置": "in Channels", "条连通正常": "operational", "加密存储 · 只写不读": "Encrypted storage · Write-only", "还没有配置模型渠道，用下方表单添加你的第一把 Key。": "No model channels configured yet. Use the form below to add your first API key.", "默认": "Default", "模型名": "Model Name", "API Key（只写不读）": "API Key", "添加": "Add Channel", "跟随默认渠道": "Follow Default Channel", "渠道名称（自定义标识）": "Channel Name (Custom Identifier)", "发布通道": "Publishing Channels", "公众号": "WeChat OA", "插件采集令牌": "Extension Ingest Tokens", "最近使用": "Last used", "未使用": "Never used", "已吊销": "Revoked", "签发新令牌": "Issue Token", "签一枚": "Issue Token", "一键体检全部渠道": "One-Click Connectivity Test", "体检中…": "Checking…", "体检失败": "Check failed", "注意": "Warn", "不通": "Fail", "怎么办：": "How to fix: ", "上次运行：": "Last run: ", "手机号": "Phone Number", "微信": "WeChat", "未启用": "WeChat login not enabled", "加载中…": "Loading…", "选题打分": "Topic Scoring", "内容生成": "Content Generation", "智囊团会诊": "Advisor Council", "AI 助手对话": "AI Assistant Chat", "算法教练诊断/优化": "Algorithm Coach Diagnosis", "视频理解": "Video Understanding", "封面生图": "Cover Image Gen", "执行模式（任务台派活）": "Agent Mode (Task Dispatch)", "隐私与数据安全声明": "Privacy & Data Security Statement", "数据与注销": "Data & Account Deletion", "下载数据导出包（JSON）": "Download Data Export Package (JSON)", "还没有签过令牌。": "No tokens issued yet.", "给它起个名字，如「我的 Mac mini」": "Give it a name, e.g. \"My Mac mini\""};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

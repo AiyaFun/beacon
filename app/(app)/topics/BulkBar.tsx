@@ -12,6 +12,20 @@ import { useImeGuard } from '@/lib/ime';
 // 允许空原因批量拒绝＝往记忆里灌一堆「未说明原因」的噪声，让推荐越用越差。
 import { useI18n } from '@/lib/i18n';
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function BulkBar({ ids }: { ids: string[] }) {
   const { lang } = useI18n();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -42,12 +56,12 @@ export function BulkBar({ ids }: { ids: string[] }) {
 
   function accept() {
     setMsg('');
-    start(async () => done(await actBulkAccept([...selected]), '采纳'));
+    start(async () => done((await goApp('topics/bulk-accept', { topicIds: [...selected] })) ?? await actBulkAccept([...selected]), '采纳'));
   }
 
   function reject() {
     setMsg('');
-    start(async () => done(await actBulkReject([...selected], reason), '拒绝'));
+    start(async () => done((await goApp('topics/bulk-reject', { topicIds: [...selected], reason })) ?? await actBulkReject([...selected], reason), '拒绝'));
   }
 
   if (ids.length === 0) return null;

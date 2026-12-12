@@ -6,6 +6,20 @@ import { actExportData } from './actions';
 import { useI18n } from '@/lib/i18n';
 
 // CSV 导出：调 server action 拿 base64，浏览器侧解码触发下载。导出=当前筛选所见即所得。
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function ExportButton({ range, platform }: { range: string; platform: string }) {
   const { lang } = useI18n();
   const [pending, start] = useTransition();
@@ -14,7 +28,7 @@ export function ExportButton({ range, platform }: { range: string; platform: str
   function download(scope: 'publish' | 'snapshot') {
     setErr('');
     start(async () => {
-      const r = await actExportData(scope, { range, platform });
+      const r = (await goApp('data/export', { scope, range, platform })) ?? await actExportData(scope, { range, platform });
       if (!r.ok || !r.dataBase64) {
         setErr(r.error ?? (lang === 'en' ? 'Export failed' : '导出失败'));
         return;

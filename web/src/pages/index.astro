@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { AppShell } from '../components/TenantShell';
+---
+
+<BaseLayout title="烽火台 · 跨平台内容作战室">
+  <AppShell client:load initialPath={Astro.url.pathname} />
+</BaseLayout>
+

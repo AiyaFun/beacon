@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>问题反馈与社群支持 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:820px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+img.qr{width:180px;height:180px;border:1px solid var(--line);border-radius:12px;background:#fff}
+</style></head><body><main>
+<h1>问题反馈与社群支持</h1><p class="sub">样板页（Go SPA）：内容与正式页同一份（飞书群卡）。此页不接管 /feedback 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+(async()=>{
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/feedback/info'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card">加载失败</div>'; return; }
+  box.innerHTML='<div class="card"><b>'+esc(d.groupName)+'</b> <span class="badge">'+esc(d.channel)+'</span><div class="small muted">'+esc(d.desc)+'（'+esc(d.org)+'）</div><div style="margin:12px 0"><img class="qr" src="'+esc(d.qr)+'" alt="烽火台飞书交流群二维码"/></div><button class="btn" id="cp">复制群名称</button> <span class="small muted" id="cpd"></span><div class="small muted" style="margin-top:8px">'+esc(d.note)+'</div></div>';
+  document.getElementById('cp').onclick=async()=>{ try{ await navigator.clipboard.writeText(d.groupName); document.getElementById('cpd').textContent='✓ 已复制群名称'; }catch(e){} };
+})();
+</script></main><script>window.__EN_DICT__={"问题反馈与社群支持": "Feedback & Support", "加载中…": "Loading…", "复制群名称": "Copy Group Name", "✓ 已复制群名称": "✓ Group Name Copied", "烽火台飞书交流群二维码": "Beacon Feishu community QR code", "烽火台交流群": "Beacon Community", "大脑壳网络": "Danao Ke Tech", "飞书群支持": "Feishu Group Support", "扫描飞书二维码加入官方交流群，与团队直接沟通": "Scan the Feishu QR code to join the official community and communicate directly with our team"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>工作台 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--err:#b91c1c;--ok:#15803d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin:0 4px 4px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.btn{display:inline-block;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;text-decoration:none;color:var(--tx)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+.bar{height:8px;background:#f5f0e8;border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brand)}
+textarea{width:100%;min-height:70px;padding:10px;border:1px solid var(--line);border-radius:8px;font:14px/1.7 inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+</style></head><body><main>
+<h1>工作台</h1><p class="sub">样板页（Go SPA）：登录态总工作台的 Go 聚合读面。正式 / 的 cookie 分流未动——带登录 cookie 访问 / 仍回 Next；本页仅供逐项对照点检。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path){ const r=await fetch(path); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+async function post(path,body){ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const d=await r.json().catch(()=>({})); if(!d.ok)alert(d.error||('失败 '+r.status)); await load(); }
+const box=document.getElementById('box');
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/home/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='<div class="card"><b>👋 '+(esc(d.memberName)||'你好')+'，说一句话就能派活</b><textarea id="goal" placeholder="例如：把今天的热榜选题挑 3 个，各出一篇小红书稿"></textarea><div style="margin-top:8px"><a class="btn" href="/app-spa/assistant">开始执行 / 先问问 →</a> <span class="small muted">派活与问答走助手页既有 Go 通道（样板不在此直发）</span></div><div class="small" style="margin-top:8px">可授权工具（写/贵）：'+(d.authorizableTools.length?d.authorizableTools.map(t=>'<span class="badge" title="'+esc(t.contract||'')+'">'+esc(t.label||t.name)+'</span>').join(''):'无')+'</div><div class="small muted">可选模型：'+d.models.map(m=>esc(m.label)).join(' · ')+'</div></div>';
+  if(d.runsCounts){ const c=d.runsCounts; h+='<div class="card"><b>运行总览（五类合并）</b><div class="small muted">等你处理 '+(c.waiting||0)+' · 进行中 '+(c.running||0)+' · 已完成 '+(c.done||0)+' · 失败 '+(c.failed||0)+' · 已取消 '+(c.cancelled||0)+'（每类最近 8 条口径）</div></div>'; }
+  if(d.activeRuns.length)h+='<div class="card"><b>正在办的事</b>'+d.activeRuns.map(x=>'<div class="item"><span class="badge">'+esc(x.kindLabel)+'</span><span class="badge">'+(x.status==='waiting'?'等你处理':'进行中')+'</span> '+esc(x.title)+((x.kind==='agent'&&x.mine===false)?' <span class="small muted">（同事的）</span>':'')+(x.detail?'<div class="small muted">'+esc(x.detail)+'</div>':'')+(x.waitingOn?'<div class="small muted">等：'+esc(x.waitingOn)+'</div>':'')+'</div>').join('')+'</div>';
+  if(d.presetCards.length)h+='<div class="card"><b>一键任务</b><div class="grid">'+d.presetCards.map(p=>'<div class="item"><b>'+esc(p.title)+'</b><div class="small muted">'+esc(p.goal)+'</div><div class="small">'+(p.agentName?esc(p.agentName)+' · ':'')+'已授权 '+p.authorizedCount+' 个工具</div></div>').join('')+'</div></div>';
+  if(d.trial&&d.trial.isTrial)h+='<div class="card"><b>试用第 '+d.trial.dayNumber+' / '+d.trial.totalDays+' 天</b>（剩 '+d.trial.remaining+' 天'+(d.trial.nearingEnd?'，临近到期':'')+'）<div class="bar" style="margin:8px 0"><i style="width:'+d.trial.pct+'%"></i></div>'+d.trial.milestones.map(m=>'<span class="badge">'+(m.reached?'✅ ':'')+'第'+m.day+'天 '+esc(m.label)+'</span>').join('')+'</div>';
+  if(d.personaBlank)h+='<div class="card"><b>AI 还不认识你</b><div class="small">先花十分钟把人设建起来，后面的选题和稿子都会更像你。<a href="/app-spa/onboarding">去开场 →</a></div></div>';
+  h+='<div class="card"><b>本周作战</b> <span class="badge">在盯竞对 '+d.competitors+' 个</span><div id="battle" class="small muted">战报加载中…</div></div>';
+  h+='<div class="card"><b>待办清单</b> <span class="small muted">'+d.taskOpenCount+' 条未完成</span><div style="margin:8px 0"><input id="nt" placeholder="加一条今天要做的事，回车添加…" style="width:70%;padding:6px 9px;border:1px solid var(--line);border-radius:8px"/> <button class="btn" id="tadd">添加</button></div>'+(d.tasks.length?d.tasks.map(t=>'<div class="item"><label><input type="checkbox" data-tg="'+esc(t.id)+'" '+(t.done?'checked':'')+'/> '+(t.done?'✅ ':'')+esc(t.title)+'</label> <span class="small muted">'+esc(t.source||'')+'</span></div>').join(''):'<p class="small muted">还没有任务，上面加一条吧。</p>')+'<div class="small muted">与正式页同一口径：仅加与勾（无删除/改名）。</div></div>';
+  h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。</div>';
+  box.innerHTML=h;
+  const ta=document.getElementById('tadd'); if(ta) ta.onclick=()=>{ const v=document.getElementById('nt').value; if(v.trim())post('/api/app/home/tasks/add',{title:v}); };
+  const nt=document.getElementById('nt'); if(nt) nt.onkeydown=e=>{ if(e.key==='Enter'&&nt.value.trim())post('/api/app/home/tasks/add',{title:nt.value}); };
+  box.querySelectorAll('[data-tg]').forEach(c=>c.onchange=()=>post('/api/app/home/tasks/toggle',{id:c.dataset.tg,done:c.checked}));
+  const b=await j('/api/app/battle/overview'); const bd=b.data;
+  const el=document.getElementById('battle');
+  if(el){ if(bd&&bd.ok){ const m=bd.metrics||bd; el.innerHTML='近 7 天战报已取（与 /battle 同源）：'+esc(JSON.stringify(m).slice(0,300)); } else el.innerHTML='<span class="err">战报读取失败</span>'; }
+}
+load();
+</script></main></body></html>

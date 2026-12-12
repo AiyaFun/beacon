@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { actAddProvider } from './actions';
+import { goSettingsPost } from './go-api';
 import { LLM_VENDORS, LLM_VENDOR_KEYS } from '@/lib/constants';
 
 export function ProviderForm() {
@@ -29,7 +30,7 @@ export function ProviderForm() {
     setMsg('');
     setFailed(false);
     start(async () => {
-      const r = await actAddProvider({ label: label || preset.name, vendor, baseUrl: preset.baseUrl, apiKey, model });
+      const r = (await goSettingsPost<{ ok: boolean; error?: string }>('/api/app/settings/keys/providers/add', { label: label || preset.name, vendor, baseUrl: preset.baseUrl, apiKey, model })) ?? await actAddProvider({ label: label || preset.name, vendor, baseUrl: preset.baseUrl, apiKey, model });
       if (r.ok) {
         setMsg(isEn ? 'Channel added, please click "Test Connection" to verify' : '已添加渠道，请点「连通性测试」验证');
         setLabel('');

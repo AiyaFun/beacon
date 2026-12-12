@@ -38,12 +38,20 @@ const POLL_SECS: u64 = 20;
 const MAX_TASKS_PER_WAKE: usize = 3;
 const CDP_HTTP: &str = crate::collect_browser::COLLECT_CDP;
 
-/// 撞上登录墙时等用户登录的轮数。每轮 ≈ 3s sleep + 1.2s 导航等待 ≈ 4.2 秒。
-/// 60 轮 ≈ 4 分 12 秒——够走完扫码/二次验证，又不至于把执行器占太久。
-const LOGIN_WAIT_ROUNDS: usize = 60;
+/// 撞上登录墙时等用户登录的轮数。每轮 = 3s sleep + **原地**看一眼（不导航，见 wait_until_logged_in）。
+/// 80 轮 ≈ 4 分钟——够走完扫码/短信/二次验证，又不至于把执行器占太久。
+const LOGIN_WAIT_ROUNDS: usize = 80;
+/// 登录等待的墙钟上限：轮数之外再卡一道，因为「登录墙消失后回目标页复判」那几次要 settle，
+/// 每次几秒到几十秒不等，只数轮数的话总时长没有上界。
+const LOGIN_WAIT_BUDGET_SECS: u64 = 270;
+/// 登录墙要**连续**几轮都不在了才算数：页面自己刷新的那一瞬间正文是空的，单看一轮会把它当成「登上了」。
+const LOGIN_CLEAR_STREAK: usize = 2;
+/// 一次等待里最多回目标页复判几次。用完就只原地看、不再导航——
+/// 判据在某个站点上来回抖的话，这个上限保证我们不会变回「隔几秒刷他一次」。
+const LOGIN_MAX_RECHECKS: usize = 6;
 /// 单个任务的硬超时。**必须大于登录等待预算**，否则等待会被腰斩、
 /// 并报出一个与真实原因无关的超时（2026-09-04 审计查出的真实缺陷）。
-/// 60 轮 × 4.2s ≈ 252s，加上取脚本/等上下文/渲染/解析的余量 → 420s。
+/// 等待上限 270s + 最后一次复判的 settle（最坏 ~45s）+ 取脚本/渲染/解析的余量 → 420s。
 const TASK_TIMEOUT_SECS: u64 = 420;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -367,7 +375,7 @@ fn ensure_cdp(app: &AppHandle) -> Result<bool, String> {
 /// 单任务带硬超时地跑一遍。
 ///
 /// 【超时必须容得下登录等待】2026-09-04 审计：这里原本是 120 秒，而登录墙分支要等用户
-/// 登录（LOGIN_WAIT_ROUNDS × ~4.2 秒）。于是用户正在输密码、界面上却已经报
+/// 登录（上限 LOGIN_WAIT_BUDGET_SECS）。于是用户正在输密码、界面上却已经报
 /// 「这一页超过两分钟没跑完」——一个与真实原因毫不相干的理由，而那句写好的
 /// 「去采集浏览器窗口里登录」永远执行不到。超时值必须由等待预算推出来，不能各写各的。
 async fn execute_with_timeout(app: &AppHandle, client: &reqwest::Client, cfg: &ExecutorConfig, task: &serde_json::Value) -> Result<Outcome, String> {
@@ -555,32 +563,100 @@ async fn ask_login_help(page: &mut Cdp, help: Option<&LoginHelp<'_>>, page_url: 
 /// page.close() 又把这一页导航回了 about:blank。用户看到的是一个空白页和一句让他去登录的话。
 /// 两条路都走这里，且**要用户登录时绝不清页**（见 close 的 park 参数）。
 ///
+/// `logged_out` 是软信号判据（只有软信号那条路传）：那条路上硬信号本来就没命中，
+/// 只看硬信号的话第一眼就是「墙不在了」，等于一秒没等就回去重采、再判一次没登录。
+///
 /// 返回 true = 他登上了（页面已重新导航回目标页、渲染完毕，可以接着采）。
-async fn wait_for_login(page: &mut Cdp, page_url: &str, login_wall: &str, help: Option<&LoginHelp<'_>>) -> bool {
+async fn wait_for_login(page: &mut Cdp, page_url: &str, login_wall: &str, logged_out: Option<&str>, help: Option<&LoginHelp<'_>>) -> bool {
     let _ = page.call("Page.bringToFront", serde_json::json!({})).await;
     // 先把这一页发给派活的人（他多半不在这台机器前面），再开始等
     ask_login_help(page, help, page_url).await;
     let _ = page.eval(BADGE_LOGIN, false).await;
     crate::collect_browser::focus_window();
+    wait_until_logged_in(page, page_url, &WallProbe::Page { login_wall, logged_out }).await
+}
+
+/// 等登录时拿什么判「墙还在不在」：主页/配方看通用登录墙（外加可选的软信号），创作者后台再叠一层后台探针。
+enum WallProbe<'a> {
+    Page { login_wall: &'a str, logged_out: Option<&'a str> },
+    Backend { login_wall: &'a str, srcs: &'a [String], probe_fn: &'a str },
+}
+
+/// 原地看一眼的三种结论。Unknown = 墙不在了，但也认不出这是哪（后台登录后被带去一个不认识的页）：
+/// 它够得上「回目标页复判」，够不上「登上了」。
+#[derive(PartialEq)]
+enum WallState {
+    Walled,
+    Clear,
+    Unknown,
+}
+
+/// **原地**判这一页还是不是登录墙——不导航、不刷新、不碰页面上任何东西。
+/// None = 这一轮没判成（页面正在跳转、执行上下文没了），调用方当作「还不知道」。
+async fn peek_wall(page: &mut Cdp, probe: &WallProbe<'_>) -> Option<WallState> {
+    // 页面自己在刷新/跳转的半路上，正文是空的，什么判据都会放行
+    let st = page.eval("document.readyState", false).await.ok()?;
+    if st.as_str() != Some("complete") { return None; }
+    match probe {
+        WallProbe::Page { login_wall, logged_out } => {
+            let w = page.eval(&format!("({login_wall})()"), false).await.ok()?;
+            if w["walled"] == true { return Some(WallState::Walled); }
+            if let Some(soft) = logged_out {
+                let hit = page.eval(&format!("({soft})()"), false).await.ok()?;
+                if hit["loggedOut"] == true { return Some(WallState::Walled); }
+            }
+            Some(WallState::Clear)
+        }
+        WallProbe::Backend { login_wall, srcs, probe_fn } => {
+            let w = page.eval(&format!("({login_wall})()"), false).await.ok()?;
+            if w["walled"] == true { return Some(WallState::Walled); }
+            // 原地判意味着同一份文档会被问很多轮——inject_and_probe 只在这份文档里还没有探针时才注入
+            let p = inject_and_probe(page, srcs, probe_fn).await.ok()?;
+            if p["known"] != true { return Some(WallState::Unknown); }
+            Some(if p["login"] == true { WallState::Walled } else { WallState::Clear })
+        }
+    }
+}
+
+/// 等用户在这一页登录完（主页 / 配方 / 创作者后台三条路共用）。
+///
+/// 【绝不隔几秒就把页面导航一次】2026-09-20 真机（小红书创作服务平台）：用户正在填手机号，
+/// 页面「马上又刷新了一次」。原先每轮都 Page.navigate 回目标页再判——目标页又跳回登录页，
+/// 等于每 4 秒把他填到一半的表单冲掉一次：手机号填不完，短信验证码等不到，
+/// 二维码也是 4 秒一换（私聊发给派活人的那张截图，送到时码已经不是页面上在等的那个了）。
+/// 这一页是请他来登录的，登录期间它就是他的，我们只许看。
+///
+/// 【改成什么】每轮只**原地**看一眼（peek_wall）。登完之后站点要么把他带走、要么原地刷新，
+/// 两种情况原地都看得出来；连续 LOGIN_CLEAR_STREAK 轮墙都不在了，才回目标页复判一次。
+/// 复判时墙又回来了（他只是点去了站内别的页）就接着原地等，且这种复判有次数上限。
+///
+/// 返回 true = 登上了，页面已回到目标页并 settle 完。超时返回 false 时页面原样留着，不做最后一次导航。
+async fn wait_until_logged_in(page: &mut Cdp, target_url: &str, probe: &WallProbe<'_>) -> bool {
+    let deadline = std::time::Instant::now() + Duration::from_secs(LOGIN_WAIT_BUDGET_SECS);
+    let mut clear_streak = 0;
+    let mut rechecks = 0;
     for _ in 0..LOGIN_WAIT_ROUNDS {
+        if std::time::Instant::now() >= deadline { break; }
         tokio::time::sleep(Duration::from_secs(3)).await;
-        // 登录成功后站点多半把他带去别处，每轮都回到目标页再判
-        let _ = page.call("Page.navigate", serde_json::json!({ "url": page_url })).await;
-        tokio::time::sleep(Duration::from_millis(1200)).await;
+        // 站点自己跳过页的话标识就没了，补上（两段都是幂等的，不动页面别的东西）
         let _ = page.eval(BADGE_ON, false).await;
         let _ = page.eval(BADGE_LOGIN, false).await;
-        if let Ok(w) = page.eval(&format!("({login_wall})()"), false).await {
-            if w["walled"] != true {
-                // 硬信号解除了，还要确认页面上真的有内容（软信号那条路靠它收尾）
-                for _ in 0..30 {
-                    let st = page.eval("document.readyState", false).await.unwrap_or_default();
-                    if st.as_str() == Some("complete") { break; }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                }
-                tokio::time::sleep(Duration::from_millis(1500)).await;
-                return true;
-            }
+        match peek_wall(page, probe).await {
+            Some(WallState::Clear) | Some(WallState::Unknown) => clear_streak += 1,
+            _ => { clear_streak = 0; continue; }
         }
+        if clear_streak < LOGIN_CLEAR_STREAK || rechecks >= LOGIN_MAX_RECHECKS { continue; }
+        clear_streak = 0;
+        rechecks += 1;
+        // 墙不在了：这时才回目标页——他多半被站点带去了首页，要采的不是那一页
+        let _ = page.call("Page.navigate", serde_json::json!({ "url": target_url })).await;
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        // settle 里等了重定向落定：没登上的话目标页会整页跳回登录页，得等它跳完再判
+        if settle(page).await.is_err() { continue; }
+        if peek_wall(page, probe).await == Some(WallState::Clear) {
+            return true;
+        }
+        let _ = page.eval(BADGE_LOGIN, false).await;
     }
     false
 }
@@ -664,10 +740,10 @@ async fn run_in_page(
         if wall["kind"] == "login" {
             // 【碰到登录墙要等他登完，不是当场判失败】用户 2026-09-04 的话：「如果有碰到需要登录的时候，
             // 应该等待调试」。当场判死的话，他登完还得回来重新派一次——而登录窗口就是我们弹的，
-            // 等在这里天经地义。把窗口摆到他面前，然后每 3 秒回头看一眼登录墙还在不在，最多等 5 分钟。
+            // 等在这里天经地义。把窗口摆到他面前，然后每 3 秒**原地**看一眼登录墙还在不在（绝不刷新他正在填的页），最多等几分钟。
             // **只摆页面、只等待，密码永远他自己输**（红线不变）。
             // 两条判据路径共用同一套等待（见 wait_for_login 的说明）
-            if !wait_for_login(page, page_url, login_wall, help).await {
+            if !wait_for_login(page, page_url, login_wall, None, help).await {
                 return Err(format!("等你在采集浏览器里登录这个平台（{why}），等了几分钟还没登上，这次先停了。那个窗口还停在登录页，登好之后再派一次即可，之后几个月都不用再登。我不会替你输入账号密码。"));
             }
         } else {
@@ -717,7 +793,7 @@ async fn run_in_page(
                     let why = v["why"].as_str().unwrap_or("");
                     // 软信号也要等他登完（用户 2026-09-04：「碰到需要登录的时候应该等待」）。
                     // 登上之后重跑一遍解析，别让他白登一次还要再派。
-                    if wait_for_login(page, page_url, login_wall, help).await {
+                    if wait_for_login(page, page_url, login_wall, Some(logged_out), help).await {
                         for src in scripts["scripts"].as_array().into_iter().flatten() {
                             if let Some(code) = src.as_str() { let _ = page.eval_script(code).await; }
                         }
@@ -740,14 +816,21 @@ async fn run_in_page(
 }
 
 /// 注入后台脚本并问探针：这一页是哪个后台、停在登录页没有、该走哪几站。
+///
+/// 【这份文档里已经有探针就不再注入】common.js 顶层有 const，同一份文档注入第二遍会抛
+/// 「Identifier has already been declared」。等登录那条路登上之后页面已经注入过一次
+///（peek_wall 复判时注的），这里原样再注一遍就会把一次本来成功的登录判成「注入解析器失败」。
 async fn inject_and_probe(page: &mut Cdp, srcs: &[String], probe_fn: &str) -> Result<serde_json::Value, String> {
-    for s in srcs {
-        page.eval_script(s).await?;
+    let has = page.eval("typeof globalThis.__beaconBackendProbe === 'function'", false).await.unwrap_or_default();
+    if has != true {
+        for s in srcs {
+            page.eval_script(s).await?;
+        }
     }
     page.eval(&format!("({probe_fn})()"), false).await
 }
 
-/// 创作者后台：等用户在**这一页**登录完（与 wait_for_login 同一套摆前台 + 每 3 秒回入口页复判，
+/// 创作者后台：等用户在**这一页**登录完（与 wait_for_login 同一套摆前台 + 原地等，见 wait_until_logged_in，
 /// 只是判据换成后台探针 + 通用登录墙两条一起看）。返回 true = 登上了。
 async fn wait_for_backend_login(page: &mut Cdp, entry_url: &str, srcs: &[String], probe_fn: &str, login_wall: &str, help: Option<&LoginHelp<'_>>) -> bool {
     let _ = page.call("Page.bringToFront", serde_json::json!({})).await;
@@ -756,22 +839,7 @@ async fn wait_for_backend_login(page: &mut Cdp, entry_url: &str, srcs: &[String]
     ask_login_help(page, help, entry_url).await;
     let _ = page.eval(BADGE_LOGIN, false).await;
     crate::collect_browser::focus_window();
-    for _ in 0..LOGIN_WAIT_ROUNDS {
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        let _ = page.call("Page.navigate", serde_json::json!({ "url": entry_url })).await;
-        tokio::time::sleep(Duration::from_millis(1200)).await;
-        if settle(page).await.is_err() { continue; }
-        let _ = page.eval(BADGE_ON, false).await;
-        let _ = page.eval(BADGE_LOGIN, false).await;
-        let generic = page.eval(&format!("({login_wall})()"), false).await.unwrap_or_default();
-        if generic["walled"] == true { continue; }
-        if let Ok(p) = inject_and_probe(page, srcs, probe_fn).await {
-            if p["known"] == true && p["login"] != true {
-                return true;
-            }
-        }
-    }
-    false
+    wait_until_logged_in(page, entry_url, &WallProbe::Backend { login_wall, srcs, probe_fn }).await
 }
 
 /// 创作者后台回填（2026-09-16）：入口 → 探针 → 逐站导航、注入、读数 → 合并交回。
@@ -865,7 +933,7 @@ async fn run_recipe(page: &mut Cdp, page_url: &str, login_wall: &str, scripts: &
     if wall["walled"] == true {
         let why = wall["why"].as_str().unwrap_or("");
         if wall["kind"] == "login" {
-            if !wait_for_login(page, page_url, login_wall, help).await {
+            if !wait_for_login(page, page_url, login_wall, None, help).await {
                 return Err(format!("等你在采集浏览器里登录这个平台（{why}），等了几分钟还没登上，这次先停了。那个窗口还停在登录页，登好之后再派一次即可，之后几个月都不用再登。我不会替你输入账号密码。"));
             }
         } else {

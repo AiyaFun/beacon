@@ -9,11 +9,25 @@ export type VoteSummary = { up: number; down: number; mine: 'up' | 'down' | null
 // 团队投票条。只在工作区有多个成员时才渲染（单人账号看到「投票」是噪声，见 page.tsx）。
 //
 // 交互：再点一次已选的那个 = 撤票。比另做一个「取消」按钮省一次点击，也符合直觉。
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function TopicVotes({ topicId, votes }: { topicId: string; votes: VoteSummary }) {
   const { lang } = useI18n();
   const [pending, start] = useTransition();
 
-  const vote = (value: 'up' | 'down') => start(async () => { await actVoteTopic(topicId, value); });
+  const vote = (value: 'up' | 'down') => start(async () => { await ((await goApp('topics/vote', { topicId, value })) ?? actVoteTopic(topicId, value)); });
 
   return (
     <div className="row" style={{ gap: 8, alignItems: 'center' }}>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>作战/运行/工作流 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tab{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;margin-right:6px}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+.item.click{cursor:pointer}.item.on{border-color:var(--brand);background:#fff7ed}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.metric{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.metric b{font-size:20px}
+pre{white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px;font-size:12.5px;max-height:260px;overflow:auto}
+</style></head><body><main>
+<h1 id="ttl">作战报告</h1><p class="sub">样板页（Go SPA）：三小域走 Go 读面；写面只接既有会话端点且不触发外部渠道。此页不接管正式流量。</p>
+<div style="margin:10px 0">
+<button class="tab" data-v="battle">⚔️ 作战</button><button class="tab" data-v="runs">🏃 运行</button><button class="tab" data-v="workflows">🧩 工作流</button>
+</div>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+const TITLES={battle:'作战报告',runs:'运行记录',workflows:'工作流'};
+let VIEW=location.pathname.includes('/runs')?'runs':(location.pathname.includes('/workflows')?'workflows':'battle');
+document.querySelectorAll('.tab').forEach(b=>{ if(b.dataset.v===VIEW)b.classList.add('on'); b.onclick=()=>{ location.href='/app-spa/'+b.dataset.v; }; });
+document.getElementById('ttl').textContent=TITLES[VIEW];
+function fmtN(v,kind){ if(v===null||v===undefined)return '—'; if(kind==='wan')return (v>=10000?(v/10000).toFixed(1)+'万':Math.round(v)); if(kind==='pct')return Number(v).toFixed(1)+'%'; return Math.round(v); }
+async function post(path,body){ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(!r.data.ok)alert(r.data.error||('请求失败 '+r.status)); await load(); }
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  if(VIEW==='battle')return loadBattle(); if(VIEW==='runs')return loadRuns(); return loadWf();
+}
+async function loadBattle(){
+  const r=await j('/api/app/battle/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='<div class="metrics">'+d.metrics.map(m=>'<div class="metric"><div class="small muted">'+esc(m.label)+'</div><b>'+fmtN(m.value,m.kind)+'</b><div class="small muted">'+esc(m.sub)+(m.delta!==null&&m.delta!==undefined?' · 环比 '+Number(m.delta).toFixed(1)+(m.deltaUnit==='pt'?'pt':'%'):'')+'</div></div>').join('')+'</div>';
+  h+='<div class="card"><b>高潜选题</b>'+(d.ideas.length?d.ideas.map(i=>'<div class="item"><b>'+esc(i.title)+'</b> <span class="badge">'+esc(i.queue)+'</span>'+(i.blueSeaPct!=null?'<span class="badge">蓝海 '+i.blueSeaPct+'%</span>':'')+(i.windowHint?'<span class="badge">'+esc(i.windowHint)+'</span>':'')+'<div class="small muted">'+esc(i.reason||i.angle||'')+'</div></div>').join(''):'<p class="muted">暂无推荐选题（去选题页生成后这里会出现；本页只读不触发生成）。</p>')+'</div>';
+  h+='<div class="card"><b>低表现作品 · 修复建议</b>'+(d.fixes.length?d.fixes.map(f=>'<div class="item"><b>'+esc(f.title)+'</b> <span class="badge">'+esc(f.platform)+'</span><div class="small">'+esc(f.diagnosis)+'</div></div>').join(''):'<p class="muted">近 7 天没有明显低表现作品。</p>')+'</div>';
+  h+='<div class="card"><b>对标本周动向</b><div class="small muted">关注对标 '+d.counts.watchedRivals+' 个 · 自有近 7 天 '+d.counts.ownWorks7d+' 条</div>'+(d.rivals.length?d.rivals.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="badge">'+esc(x.platform)+'</span> '+esc(x.title)+'<div class="small muted">'+(x.views!=null?'播放 '+fmtN(x.views,'wan'):'播放未知')+(x.url?' · <a href="'+esc(x.url)+'" target="_blank" rel="noreferrer">原帖</a>':'')+'</div></div>').join(''):'<p class="muted">暂无对标动态（先在竞对页添加关注）。</p>')+'</div>';
+  h+='<div class="card"><b>近 7 天作品</b>'+(d.recentWorks.length?d.recentWorks.map(x=>'<div class="item">'+esc(x.title)+' <span class="badge">'+esc(x.platform)+'</span><span class="small muted"> '+(x.views!=null?'播放 '+fmtN(x.views,'wan'):'')+'</span></div>').join(''):'<p class="muted">近 7 天未发布。</p>')+'</div>';
+  box.innerHTML=h;
+}
+const RUNST={queued:'排队中',running:'运行中',awaiting_confirm:'等确认',waiting_browser:'等浏览器',waiting_quota:'等额度',done:'已完成',failed:'失败',cancelled:'已取消'};
+let SELRUN='';
+async function loadRuns(){
+  const r=await j('/api/app/runs/overview'+(SELRUN?('?run='+encodeURIComponent(SELRUN)):'')); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='<div class="card">'+Object.keys(RUNST).map(k=>'<span class="badge">'+RUNST[k]+' '+(d.counts[k]||0)+'</span>').join('')+'</div>';
+  const LIVE=['queued','running','awaiting_confirm','waiting_browser','waiting_quota'];
+  h+='<div class="card"><b>运行记录</b>'+(d.runs.length?d.runs.map(x=>'<div class="item'+(x.id===SELRUN?' on':'')+'"><b>'+esc(RUNST[x.status]||x.status)+'</b> '+esc(x.goal)+'<div class="small muted">步数 '+x.steps+' · 轮次 '+x.rounds+' · '+esc(String(x.createdAt||'').slice(0,16).replace('T',' '))+(x.error?' · <span class="err">'+esc(x.error)+'</span>':'')+'</div><div style="margin-top:4px"><button class="btn" data-note="'+esc(x.id)+'">补充说明</button> '+(x.status==='awaiting_confirm'?'<button class="btn" data-ok="'+esc(x.id)+'">确认执行</button> <button class="btn" data-no="'+esc(x.id)+'">拒绝</button> ':'')+(LIVE.includes(x.status)?'<button class="btn" data-cancel="'+esc(x.id)+'">取消</button>':'')+'</div></div>').join(''):'<p class="muted">暂无运行记录。</p>')+'<p class="small muted">补充说明/确认/取消走 Go 会话端点（轮11）：确认与追问只有发起人能做，同事操作会被拒绝并显示原因；取消只认本工作区。</p></div>';
+  if(d.detail){ h+='<div class="card"><b>运行详情</b><div class="small muted">'+esc(d.detail.goal)+'</div>'+(d.detail.answer?'<pre>'+esc(d.detail.answer)+'</pre>':'')+(d.detail.error?'<p class="err small">'+esc(d.detail.error)+'</p>':'')+(d.detail.steps.length?d.detail.steps.map(st=>'<div class="item small">#'+st.seq+' '+esc(st.kind)+' '+esc(st.tool||'')+' '+(st.ok?'✓':'✗')+'</div>').join(''):'<p class="muted small">暂无步骤流水。</p>')+'</div>'; }
+  box.innerHTML=h;
+  box.querySelectorAll('[data-note]').forEach(b=>b.onclick=async()=>{ const t=prompt('补充说明（只有发起人能加）：'); if(t==null)return; await post('/api/app/runs/note',{runId:b.dataset.note,text:t}); loadRuns(); });
+  box.querySelectorAll('[data-ok]').forEach(b=>b.onclick=async()=>{ await post('/api/app/runs/decide',{runId:b.dataset.ok,approve:true}); loadRuns(); });
+  box.querySelectorAll('[data-no]').forEach(b=>b.onclick=async()=>{ await post('/api/app/runs/decide',{runId:b.dataset.no,approve:false}); loadRuns(); });
+  box.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=async()=>{ if(confirm('取消这次运行？')){ await post('/api/app/runs/cancel',{runId:b.dataset.cancel}); loadRuns(); } });
+}
+async function loadWf(){
+  const r=await j('/api/app/workflows/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='<div class="card"><b>健康诊断</b>'+(d.health.length?d.health.map(x=>'<div class="item small"><span class="err">'+esc(x.kind)+'</span> '+esc(x.detail)+'</div>').join(''):'<p class="muted">暂无异常（定时连败与工作流失败会在这里出现）。</p>')+'</div>';
+  h+='<div class="card"><b>模板</b>'+(d.templates.length?d.templates.map(t=>'<div class="item">'+esc(t.emoji||'🧩')+' <b>'+esc(t.name)+'</b> <span class="badge">'+esc(t.category)+'</span>'+(t.isBuiltin?'<span class="badge">内置</span>':'<span class="badge">自建</span>')+(t.installed?'<span class="badge">已安装</span>':'')+'<div class="small muted">'+esc(t.description)+(t.requires?' · 需要：'+esc(t.requires):'')+'</div><button class="btn" data-act="'+(t.installed?'uninstall':'install')+'" data-id="'+esc(t.id)+'">'+(t.installed?'卸载':'安装')+'</button></div>').join(''):'<p class="muted">暂无模板。</p>')+'</div>';
+  h+='<div class="card"><b>一键任务</b>'+(d.presets.length?d.presets.map(p=>'<div class="item"><b>'+esc(p.title)+'</b> <span class="badge">'+esc(p.authMode)+'</span><span class="badge">'+(p.enabled?'启用':'停用')+'</span><div class="small muted">'+esc(p.goal)+'</div><button class="btn" data-act="preset" data-id="'+esc(p.id)+'" data-on="'+(p.enabled?0:1)+'">'+(p.enabled?'停用':'启用')+'</button> <span class="small muted">派发会触发智能体运行，本样板不接。</span></div>').join(''):'<p class="muted">暂无一键任务。</p>')+'</div>';
+  h+='<div class="card"><b>定时</b>'+(d.schedules.length?d.schedules.map(sc=>'<div class="item"><b>'+String(sc.atHour).padStart(2,'0')+':'+String(sc.atMinute).padStart(2,'0')+'</b> <span class="badge">'+esc(sc.targetKind)+'</span><span class="badge">'+(sc.enabled?'启用':'停用')+'</span>'+(sc.failStreak?'<span class="badge">连败 '+sc.failStreak+'</span>':'')+'<div class="small muted">'+esc(sc.weekdays||'')+(sc.lastStatus?' · 上次 '+esc(sc.lastStatus):'')+(sc.lastError?' · <span class="err">'+esc(sc.lastError)+'</span>':'')+'</div><button class="btn" data-act="schedule" data-id="'+esc(sc.id)+'" data-on="'+(sc.enabled?0:1)+'">'+(sc.enabled?'停用':'启用')+'</button> <span class="small muted">立即运行会真派活，本样板不接。</span></div>').join(''):'<p class="muted">暂无定时。</p>')+'</div>';
+  h+='<div class="card"><b>最近工作流运行</b>'+(d.runs.length?d.runs.map(x=>'<div class="item small"><b>'+esc(x.status)+'</b> 模板 '+esc(x.templateId||'—')+' · 步 '+x.stepIndex+(x.error?' · <span class="err">'+esc(x.error)+'</span>':'')+'</div>').join(''):'<p class="muted">暂无运行。</p>')+'</div>';
+  h+='<div class="card"><b>知识绑定</b>'+(d.knowledge.length?d.knowledge.map(k=>'<div class="item small">'+esc(k.sourceType)+' · '+esc(k.purpose)+' <span class="badge">'+(k.enabled?'启用':'停用')+'</span></div>').join(''):'<p class="muted">暂无绑定。</p>')+'</div>';
+  box.innerHTML=h;
+  box.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.id;
+    if(b.dataset.act==='install')await post('/api/app/workflows/install',{templateId:id});
+    else if(b.dataset.act==='uninstall')await post('/api/app/workflows/uninstall',{templateId:id});
+    else if(b.dataset.act==='preset')await post('/api/app/workflows/presets/toggle',{id,enabled:b.dataset.on==='1'});
+    else if(b.dataset.act==='schedule')await post('/api/app/workflows/schedules/toggle',{id,enabled:b.dataset.on==='1'});
+  });
+}
+load();
+</script></main></body></html>

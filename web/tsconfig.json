@@ -1,0 +1,19 @@
+{
+  "extends": "astro/tsconfigs/base",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@/app/(app)/actions": ["src/lib/actions.ts"],
+      "next/link": ["src/lib/compat/next-link.tsx"],
+      "next/navigation": ["src/lib/compat/next-navigation.ts"],
+      "next/image": ["src/lib/compat/next-image.tsx"],
+      "next/headers": ["src/lib/compat/next-headers.ts"]
+    },
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "skipLibCheck": true
+  }
+}

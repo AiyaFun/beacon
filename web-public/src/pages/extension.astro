@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import data from '../data/generated.json';
+import { breadcrumb } from '../lib/seo';
+import bodyHtml from '../data/pages/extension.html?raw';
+const seo:any=(data.pageSeo as any)['/extension'];
+---
+<Base title={seo.title} description={seo.description} path="/extension" jsonLd={[breadcrumb('/extension','浏览器插件下载')]}>
+<Fragment set:html={bodyHtml}></Fragment>
+<script>
+// zip 版本以 /downloads/downloads.manifest.json 为唯一事实源（与 Next 同）。
+fetch('/downloads/downloads.manifest.json').then(r=>r.json()).then(m=>{
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  let n; while(n=walker.nextNode()){ if(n.textContent&&n.textContent.includes('1.2.21')) n.textContent=n.textContent.replaceAll('1.2.21',m.version); }
+}).catch(()=>{});
+</script>
+</Base>

@@ -9,6 +9,21 @@ import { useI18n } from '@/lib/i18n';
 // 员工档案里的「它能读什么」（2026-09-11 P1）。
 // 一条都没绑 = 不收窄（读整个库）；绑了 ≥1 条就只读范围内的。界面上必须把这条规则写在脸上。
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function KnowledgeBindings({ templateId, bindings, libraryOptions, materialTypes, readOnly }: {
   templateId: string;
   bindings: KnowledgeBinding[];
@@ -65,8 +80,8 @@ export function KnowledgeBindings({ templateId, bindings, libraryOptions, materi
               {!b.enabled && <span className="muted">{isEn ? '(disabled)' : '（已禁用）'}</span>}
               {!readOnly && (
                 <>
-                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => actSetBindingEnabled(b.id, !b.enabled))}>{b.enabled ? (isEn ? 'Disable' : '禁用') : (isEn ? 'Enable' : '启用')}</button>
-                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => actRemoveBinding(b.id))}>{isEn ? 'Remove' : '移除'}</button>
+                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(async () => (await goApp('workflows/knowledge/set-enabled', { id: b.id, enabled: !b.enabled })) ?? (await actSetBindingEnabled(b.id, !b.enabled)))}>{b.enabled ? (isEn ? 'Disable' : '禁用') : (isEn ? 'Enable' : '启用')}</button>
+                  <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(async () => (await goApp('workflows/knowledge/remove', { id: b.id })) ?? (await actRemoveBinding(b.id)))}>{isEn ? 'Remove' : '移除'}</button>
                 </>
               )}
             </div>
@@ -94,7 +109,7 @@ export function KnowledgeBindings({ templateId, bindings, libraryOptions, materi
             </select>
           )}
           <input className="input" style={{ width: 200 }} placeholder={isEn ? 'purpose (optional)' : '用途（可选）：写稿时引用案例'} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-          <button className="btn btn-sm" disabled={pending || !sourceId} onClick={() => run(() => actBindKnowledge(templateId, { sourceType: type, sourceId, purpose }))}>{isEn ? 'Bind' : '绑定'}</button>
+          <button className="btn btn-sm" disabled={pending || !sourceId} onClick={() => run(async () => (await goApp('workflows/knowledge/bind', { templateId, sourceType: type, sourceId, purpose })) ?? (await actBindKnowledge(templateId, { sourceType: type, sourceId, purpose })))}>{isEn ? 'Bind' : '绑定'}</button>
         </div>
       )}
     </div>

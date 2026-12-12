@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>图库/我存的资料/素材 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.tab{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;margin-right:6px}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.thumb{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.thumb img{width:100%;height:110px;object-fit:cover;display:block;background:#eee}
+.thumb .p{padding:6px 8px}
+textarea{width:100%;min-height:80px;padding:10px;border:1px solid var(--line);border-radius:8px;font:13.5px/1.7 inherit}
+input,select{padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+</style></head><body><main>
+<h1 id="ttl">图库</h1><p class="sub">样板页（Go SPA）：图库/生成图走 Go 读面，出图无渠道闸门如实；资讯库剪藏只读；素材可增改删（校验同正式页）。此页不接管正式流量。</p>
+<div style="margin:10px 0"><button class="tab" data-v="images">🖼 图库</button><button class="tab" data-v="library">📰 我存的资料</button><button class="tab" data-v="material">🧱 素材</button></div>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+const TITLES={images:'图库',library:'我存的资料',material:'记忆与素材'};
+let VIEW=location.pathname.includes('/library')?'library':(location.pathname.includes('/material')?'material':'images');
+document.querySelectorAll('.tab').forEach(b=>{ if(b.dataset.v===VIEW)b.classList.add('on'); b.onclick=()=>{ location.href='/app-spa/'+b.dataset.v; }; });
+document.getElementById('ttl').textContent=TITLES[VIEW];
+async function post(path,body){ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(!r.data.ok)alert(r.data.error||('失败 '+r.status)); await load(); }
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  if(VIEW==='images')return loadImages(); if(VIEW==='library')return loadLibrary(); return loadMaterial();
+}
+async function loadImages(){
+  const r=await j('/api/app/images/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='<div class="card"><b>出图通道</b><div class="small">'+(d.configured?('已配置 · 来源 '+esc(d.source)+' · 生成图保留 '+d.retentionDays+' 天 · 额度口径未迁（不显示假数字）'):'<span class="err">未配置生图渠道</span>：到接入与密钥配置火山方舟 Key 或平台生图后可用；无渠道时如实不可用，不假生成。')+'</div></div>';
+  const thumb=g=>'<div class="thumb"><img src="'+esc(g.url)+'" alt=""/><div class="p"><div class="small">'+esc(g.label||g.kind)+(g.pinned?' 📌':'')+'</div><div><button class="btn" data-pin="'+esc(g.id)+'" data-on="'+(g.pinned?0:1)+'">'+(g.pinned?'取消置顶':'置顶')+'</button> <button class="btn" data-del="'+esc(g.id)+'">删除</button></div></div></div>';
+  h+='<div class="card"><b>生成图（'+d.gallery.length+'，置顶 '+d.pinnedCount+'）</b>'+(d.gallery.length?'<div class="grid">'+d.gallery.map(thumb).join('')+'</div>':'<p class="muted">暂无生成图。自由出图在正式页（经服务端渠道真调用，本样板不接生成按钮）。</p>')+'</div>';
+  h+='<div class="card"><b>形象库</b>'+(d.library.length?'<div class="grid">'+d.library.map(thumb).join('')+'</div>':'<p class="muted">暂无形象素材。</p>')+'</div>';
+  h+='<div class="card"><b>自由出图</b><div class="small muted">一行一张，最多 3 张，单句 300 字内。'+(d.configured?'已配置渠道，点生成会真调用出图（花钱动作）。':'<span class="err">未配置生图渠道</span>，点生成会如实报错、不假生成。')+' 额度口径未迁，不显示假数字。</div><textarea id="scenes" placeholder="每行一句画面描述，如：清晨厨房里的一碗热粥，窗边自然光"></textarea><div style="margin-top:6px"><select id="gspec">'+d.specs.map(s=>'<option value="'+esc(s.key)+'">'+esc(s.label)+'</option>').join('')+'</select> <select id="gstyle"><option value="">风格不限</option>'+d.styles.map(s=>'<option value="'+esc(s.key)+'">'+esc(s.label)+'</option>').join('')+'</select> <button class="btn" id="gen">生成</button> <span class="small" id="gen-out"></span></div><div id="gen-imgs" class="grid" style="margin-top:8px"></div></div>';
+  h+='<div class="card"><b>封面风格（'+d.styles.length+'）</b>'+d.styles.map(s=>'<span class="badge" title="'+esc(s.hint)+'">'+esc(s.label)+'</span>').join('')+'<div class="small muted" style="margin-top:6px">规格：'+d.specs.map(s=>esc(s.label)).join(' · ')+'</div></div>';
+  h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。</div>';
+  box.innerHTML=h;
+  const gb=document.getElementById('gen'); if(gb) gb.onclick=async()=>{ const out=document.getElementById('gen-out'); const scenes=document.getElementById('scenes').value.split(/\n/).map(x=>x.trim()).filter(Boolean); if(!scenes.length){ out.textContent='先写至少一句画面描述。'; return; } out.textContent='生成中…'; const r=await j('/api/app/images/generate',{method:'POST',body:JSON.stringify({scenes,specKey:document.getElementById('gspec').value,styleKey:document.getElementById('gstyle').value})}); if(!r.data.ok){ out.textContent=r.data.error||('失败 '+r.status); return; } out.textContent='已生成 '+r.data.images.length+' 张（已存入生成图，刷新列表可见）：'; document.getElementById('gen-imgs').innerHTML=r.data.images.map(g=>'<div class="thumb"><img src="'+esc(g.url)+'" alt=""/><div class="p"><div class="small">'+esc(g.scene)+'</div></div></div>').join(''); };
+  box.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>post('/api/app/images/pin',{id:b.dataset.pin,pinned:b.dataset.on==='1'}));
+  box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(confirm('删除这张图？'))post('/api/app/images/delete',{id:b.dataset.del}); });
+}
+async function loadLibrary(){
+  const r=await j('/api/app/library/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='<div class="card small">⚠️ '+esc(d.guardrail)+' 方舟渠道：'+(d.hasArkChannel?'已配置':'未配置（视频分析不可用）')+'</div>';
+  h+='<div class="card"><b>手动加一条</b><div style="margin:8px 0"><input id="lt" placeholder="标题" style="width:260px"/> <input id="la" placeholder="作者（可空）" style="width:140px"/></div><input id="lu" placeholder="链接（可空）" style="width:420px"/><div style="margin-top:6px"><input id="ln" placeholder="为什么收藏它（可空）" style="width:420px"/> <button class="btn" id="ladd">添加</button></div><div class="small muted" style="margin-top:6px">这里是手动记一条；链接直抓在下面。</div></div>';
+  h+='<div class="card"><b>贴链接剪藏（服务端直抓）</b><div style="margin:8px 0"><input id="cu" placeholder="https://…（普通网页/博客/新闻站）" style="width:420px"/> <input id="cn" placeholder="备注（可空）" style="width:200px"/> <button class="btn" id="cgo">保存内容进资讯库</button></div><div class="small muted">带 SSRF 防护（只许 http/https、拦内网）、遵守 robots、站点停采闸；微信/小红书/抖音等平台会如实拒绝并给替代路径，不绕反爬。无模型渠道时正文照存、摘要留空并标降级。</div><div class="small" id="clip-out" style="margin-top:6px"></div></div>';
+  h+='<div class="card"><b>从评论里挖读者提问</b><textarea id="mq" placeholder="把自己作品下的评论整段粘进来，一行一条；只留问题，不存作者"></textarea><div style="margin-top:6px"><select id="mqscope"><option value="own">我的作品评论</option><option value="rival">同行作品评论</option></select> <button class="btn" id="mqgo">挖提问</button> <span class="small" id="mq-out"></span></div></div>';
+  h+='<div class="card"><b>文章剪藏（'+d.items.length+'）</b>'+(d.items.length?d.items.map(c=>'<div class="item"><b>'+esc(c.title)+'</b> <span class="badge">'+esc(c.platform||'剪藏')+'</span><span class="badge">'+esc(c.state)+'</span>'+(c.author?'<span class="small muted"> '+esc(c.author)+'</span>':'')+(c.summary?'<div class="small">'+esc(c.summary)+'</div>':'')+(c.excerpt?'<div class="small muted">'+esc(c.excerpt)+'…（共 '+c.chars+' 字）</div>':'')+(c.url?'<div class="small"><a href="'+esc(c.url)+'" target="_blank" rel="noreferrer">打开原文</a></div>':'')+'<div>'+(c.state==='archived'?'<button class="btn" data-restore="'+esc(c.id)+'">恢复</button> ':'<button class="btn" data-archive="'+esc(c.id)+'">归档</button> ')+'<button class="btn" data-ldel="'+esc(c.id)+'">删除</button></div></div>').join(''):'<p class="muted">暂无剪藏（在群里 @机器人 发链接即可收藏）。</p>')+'</div>';
+  h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。</div>';
+  box.innerHTML=h;
+  document.getElementById('ladd').onclick=async()=>{ await post('/api/app/library/add',{title:document.getElementById('lt').value,author:document.getElementById('la').value,url:document.getElementById('lu').value,note:document.getElementById('ln').value}); };
+  document.getElementById('mqgo').onclick=async()=>{ const out=document.getElementById('mq-out'); const r=await j('/api/app/library/mine-questions',{method:'POST',body:JSON.stringify({raw:document.getElementById('mq').value,scope:document.getElementById('mqscope').value})}); if(!r.data.ok){ out.textContent=r.data.error||'失败'; return; } out.textContent='挖到 '+r.data.found+' 条、新存 '+r.data.created+' 条（重复的不重复存）。'; setTimeout(load,800); };
+  h+='<div class="card"><b>视频拆解（方舟视频理解）</b>'+(d.hasArkChannel?'':'<div class="small" style="color:#b45309;margin:6px 0">还没有火山方舟渠道：到「接入与密钥」加一个「火山引擎 豆包」渠道（模型推荐 doubao-seed-evolving）才能拆视频；现在提交会如实被闸门拦下，不会假装分析。</div>')+'<div style="margin:8px 0"><select id="vmode"><option value="rival">拆解同行作品</option><option value="self">分析我自己的作品</option></select> <input id="vurl" placeholder="能直接播放的 .mp4 直链（不要贴抖音/B站作品页）" style="width:380px"/> <input id="vnote" placeholder="想重点看什么（可空）" style="width:200px"/> <button class="btn" id="vgo">直链拆解</button></div><div style="margin:8px 0"><input type="file" id="vfile" accept="video/mp4,video/quicktime,video/x-matroska,video/webm"/> <button class="btn" id="vfgo">上传拆解（≤50MB）</button></div><div class="small muted">视频推理通常要 2–5 分钟，靠心跳保活不要关页；方舟只抽帧看画面、听不到声音，口播要靠硬字幕。结论落资讯库（只学方法不搬文字），关页也会在服务端跑完落库。</div><div class="small" id="vout" style="margin-top:6px"></div></div>';
+  const vrun=async(body,isForm)=>{ const out=document.getElementById('vout'); out.textContent='正在提交…'; const t0=Date.now(); const tick=setInterval(()=>{ out.textContent='分析中…已等 '+Math.floor((Date.now()-t0)/1000)+' 秒（视频推理通常 2–5 分钟，不要关页）'; },1000); try{ const res=await fetch('/api/video/analyze',{method:'POST',...(isForm?{body}:{headers:{'Content-Type':'application/json'},body})}); if(!res.ok||!res.body){ const j=await res.json().catch(()=>({})); throw new Error(j.error||'请求失败'); } const rd=res.body.getReader(); const dec=new TextDecoder(); let buf=''; for(;;){ const {done,value}=await rd.read(); if(done) break; buf+=dec.decode(value,{stream:true}); const cs=buf.split('\n\n'); buf=cs.pop()??''; for(const c of cs){ const ev=/event:\s*(\w+)/.exec(c)?.[1]; const dl=/data:\s*(.*)/.exec(c)?.[1]; if(!ev||!dl) continue; const data=JSON.parse(dl); if(ev==='start') out.textContent=data.hint||'分析中…'; if(ev==='failed') throw new Error(data.error||'分析失败'); if(ev==='done'){ clearInterval(tick); out.innerHTML='<span class="ok">拆解完成：「'+esc(data.title)+'」（'+esc(data.channel)+' 档）已存入资讯库</span>'; setTimeout(load,800); return; } } } throw new Error('连接中断，分析可能仍在服务端跑完并入库——刷新页面看看。'); }catch(e){ out.innerHTML='<span class="err">'+esc(e.message)+'</span>'; } finally{ clearInterval(tick); } };
+  document.getElementById('vgo').onclick=()=>{ const u=document.getElementById('vurl').value.trim(); if(!u){ document.getElementById('vout').innerHTML='<span class="err">请先输入有效的视频直链 URL</span>'; return; } vrun(JSON.stringify({url:u,mode:document.getElementById('vmode').value,note:document.getElementById('vnote').value}),false); };
+  document.getElementById('vfgo').onclick=()=>{ const f=document.getElementById('vfile').files?.[0]; if(!f){ document.getElementById('vout').innerHTML='<span class="err">请先选择或拖入一个视频文件</span>'; return; } if(f.size>50*1024*1024){ document.getElementById('vout').innerHTML='<span class="err">当前视频 '+ (f.size/1024/1024).toFixed(1) +'MB，超过网页直接上传上限（50MB）。建议用剪映/Handbrake 导出 720p 压到 10MB 内，或改用直链。</span>'; return; } const fd=new FormData(); fd.set('file',f); fd.set('mode',document.getElementById('vmode').value); const n=document.getElementById('vnote').value; if(n) fd.set('note',n); vrun(fd,true); };
+  document.getElementById('cgo').onclick=async()=>{ const out=document.getElementById('clip-out'); out.textContent='抓取中…'; const r=await j('/api/app/library/clip',{method:'POST',body:JSON.stringify({url:document.getElementById('cu').value,note:document.getElementById('cn').value})}); if(!r.data.ok){ out.innerHTML='<span class="err">'+esc(r.data.error||'失败')+'</span>'; return; } out.innerHTML='<span class="ok">已存「'+esc(r.data.title)+'」（'+r.data.chars+' 字'+(r.data.duplicate?'，更新了已有同链接条目':'')+(r.data.degraded?'，摘要降级：无可用模型渠道，正文已存':'')+'）</span>'; setTimeout(load,800); };
+  box.querySelectorAll('[data-archive]').forEach(b=>b.onclick=()=>post('/api/app/library/archive',{id:b.dataset.archive}));
+  box.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>post('/api/app/library/restore',{id:b.dataset.restore}));
+  box.querySelectorAll('[data-ldel]').forEach(b=>b.onclick=()=>{ if(confirm('删除这条？'))post('/api/app/library/delete',{id:b.dataset.ldel}); });
+}
+async function loadMaterial(){
+  const r=await j('/api/app/material/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  const TYPES=[['experience','经历'],['case','案例'],['opinion','观点'],['catchphrase','口头禅'],['sample','文风样本']];
+  let h='<div class="card">'+TYPES.map(([k,v])=>'<span class="badge">'+v+' '+(d.counts[k]||0)+'</span>').join('')+'</div>';
+  h+='<div class="card"><b>新增素材</b><div style="margin:8px 0"><select id="mt">'+TYPES.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select> <input id="mtags" placeholder="标签，逗号分隔（可空）" style="width:220px"/></div><textarea id="mc" placeholder="个人经历、案例、观点、口头禅或文风样本（至少 4 个字）"></textarea><div style="margin-top:6px"><button class="btn" id="add">添加</button> <span class="small muted">上限 100 条；生成时可指定注入。</span></div></div>';
+  h+='<div class="card"><b>素材（'+d.items.length+'）</b>'+(d.items.length?d.items.map(m=>'<div class="item"><span class="badge">'+esc(m.typeLabel||m.type)+'</span>'+(m.tags&&m.tags.length?m.tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join(''):'')+'<div class="small">'+esc(m.content)+'</div><button class="btn" data-ed="'+esc(m.id)+'">改</button> <button class="btn" data-rm="'+esc(m.id)+'">删</button></div>').join(''):'<p class="muted">暂无素材。</p>')+'</div>';
+  box.innerHTML=h;
+  document.getElementById('add').onclick=async()=>{ const c=document.getElementById('mc').value; const tags=document.getElementById('mtags').value.split(/[,，]/).map(x=>x.trim()).filter(Boolean); await post('/api/app/material/create',{type:document.getElementById('mt').value,content:c,tags}); };
+  box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ if(confirm('删除这条素材？'))post('/api/app/material/delete',{id:b.dataset.rm}); });
+  box.querySelectorAll('[data-ed]').forEach(b=>b.onclick=async()=>{ const m=d.items.find(x=>x.id===b.dataset.ed); const c=prompt('修改内容：',m.content); if(c==null)return; await post('/api/app/material/update',{id:m.id,content:c,tags:m.tags||[]}); });
+}
+load();
+</script></main><script>window.__EN_DICT__={"文章": "Article", "视频": "Video", "平台": "Platform", "小红书": "Xiaohongshu", "B站": "Bilibili", "视频拆解": "Video Dissection", "上传": "Upload", "取消": "Cancel", "正在提交…": "Submitting…", "请求失败": "Request failed", "分析失败": "Analysis failed", "连接中断，分析可能仍在服务端跑完并入库——刷新页面看看。": "Connection interrupted. Analysis may still complete in background and save to library — refresh to check.", "请先选择或拖入一个视频文件": "Please select or drag a video file first", "请先输入有效的视频直链 URL": "Please enter a valid direct video URL", "我存的资料": "Saved Library", "加载中…": "Loading…", "保存内容进资讯库": "Save to Content Library", "打开原文": "Open Original", "归档": "Archive", "删除": "Delete", "标题": "Title", "作者": "Author", "保存失败": "Save failed", "全部资料": "All Items", "处理状态": "Processing Status", "内容类型": "Content Type", "更多筛选": "More Filters", "重置筛选": "Reset Filter", "核心要点": "Key Takeaways", "一句话摘要": "One-Sentence Summary", "转成选题": "Convert to Topic", "加入草稿": "Add to Draft", "复制正文": "Copy Text", "公众号": "WeChat OA", "其他来源": "Other Sources", "快速入口": "Quick Access", "采集方法": "Capture Guide", "批量处理": "Batch Process", "最近存入": "Recently Saved", "已转选题": "Converted", "已归档": "Archived", "待整理": "To Organize", "已出摘要": "Summarized", "可直接复用": "Ready", "今天": "Today", "昨天": "Yesterday"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

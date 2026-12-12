@@ -38,6 +38,7 @@
   "//exclude": "e2e/ 与 playwright.config.ts 依赖 @playwright/test（opt-in，默认未装），从主类型检查排除；跑 E2E 前先 npm install",
   "exclude": [
     "node_modules",
+    "web",
     "e2e",
     "playwright.config.ts"
   ]

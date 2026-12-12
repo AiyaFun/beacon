@@ -104,7 +104,8 @@ const spListHead = document.getElementById('spListHead');
 function appendBubble(role, text) {
   const div = document.createElement('div');
   div.className = `chat-bubble ${role}`;
-  const formatted = text
+  const safe = escHtml(String(text == null ? '' : text));
+  const formatted = safe
     .replace(/^### (.*$)/gim, '<strong style="font-size:13px; color:var(--brand)">$1</strong>')
     .replace(/^#### (.*$)/gim, '<strong style="font-size:12px; color:var(--accent)">$1</strong>')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')

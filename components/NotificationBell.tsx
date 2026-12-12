@@ -37,14 +37,32 @@ export function NotificationBell({ count, items }: { count: number; items: Notif
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Go 迁移（通知域）：配了 NEXT_PUBLIC_BEACON_GO_API 时走 Go REST（/api/app/notifications/read，会话 cookie），
+  // 失败或未配时回退原 Server Action——双路并存，切流只需改 env，不用发版改代码。
+  async function markReadViaGo(id?: string): Promise<boolean> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return false;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/notifications/read`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(id ? { id } : {}),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
   function markAll() {
-    start(async () => { await actMarkNotificationsRead(); });
+    start(async () => { if (!(await markReadViaGo())) await actMarkNotificationsRead(); });
   }
 
   function openItem(it: NotifItem) {
     setOpen(false);
     start(async () => {
-      await actMarkNotificationsRead(it.id);
+      if (!(await markReadViaGo(it.id))) await actMarkNotificationsRead(it.id);
       if (it.link) router.push(it.link);
     });
   }

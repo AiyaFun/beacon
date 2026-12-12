@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actSaveBot, actTestBot, actToggleBot, actDeleteBot, actRevealBotSecrets, actDiagnoseBot, actSetBotAgent } from './bot-actions';
+import { goSettingsPost } from './go-api';
 import { BOT_PROVIDERS, PUSH_EVENTS, TOGGLEABLE_COMMANDS, DEFAULT_OFF_COMMANDS, EXTERNAL_DEFAULT_COMMANDS, botProviderName, isReplyOnlyProvider, isExternalProvider } from '@/lib/bot/types';
 import { Overlay } from '@/components/Overlay';
 import { ChannelLogo } from '@/components/ChannelLogos';
@@ -231,7 +232,12 @@ export function BotIntegrationCard({ rows, callbackBase, agentOptions, pollerRun
 
   function save() {
     start(async () => {
-      const r = await actSaveBot({
+      const botBody = {
+        id: editing?.id, provider, label, botMode, webhookUrl, signSecret, pushEvents: events, agentTemplateId: agentTpl,
+        allowCommands: commands,
+        pushSchedule, appId, appSecret, verificationToken, encryptKey, agentId,
+      };
+      const r = (await goSettingsPost<{ ok: boolean; error?: string }>('/api/app/settings/bots/save', botBody)) ?? await actSaveBot({
         id: editing?.id, provider, label, botMode, webhookUrl, signSecret, pushEvents: events, agentTemplateId: agentTpl,
         allowCommands: commands,
         pushSchedule, appId, appSecret, verificationToken, encryptKey, agentId,
@@ -242,7 +248,7 @@ export function BotIntegrationCard({ rows, callbackBase, agentOptions, pollerRun
   }
   function test(id: string) {
     start(async () => {
-      const r = await actTestBot(id);
+      const r = (await goSettingsPost<{ ok: boolean; error?: string }>('/api/app/settings/bots/test', { id })) ?? await actTestBot(id);
       flash(r.ok ? '测试消息已发送，去群里看看' : `测试失败：${r.error ?? ''}`, !r.ok);
       router.refresh();
     });
@@ -250,17 +256,17 @@ export function BotIntegrationCard({ rows, callbackBase, agentOptions, pollerRun
   function diagnose(id: string) {
     setDiag(null);
     start(async () => {
-      const r = await actDiagnoseBot(id);
+      const r = (await goSettingsPost<{ ok: boolean; error?: string; steps: { name: string; ok: boolean; detail: string; fix?: string }[]; passed: boolean }>('/api/app/settings/bots/diagnose', { id })) ?? await actDiagnoseBot(id);
       if (r.ok) setDiag({ id, steps: r.steps, passed: r.passed });
       else flash(r.error ?? '体检失败', true);
     });
   }
   function toggle(r: BotRow) {
-    start(async () => { await actToggleBot(r.id, !r.enabled); router.refresh(); });
+    start(async () => { if (!(await goSettingsPost('/api/app/settings/bots/toggle', { id: r.id, enabled: !r.enabled }))) await actToggleBot(r.id, !r.enabled); router.refresh(); });
   }
   function remove(id: string) {
     if (!window.confirm('删除后该机器人不再推送、也不再接收指令。继续？')) return;
-    start(async () => { await actDeleteBot(id); flash('已删除'); router.refresh(); });
+    start(async () => { if (!(await goSettingsPost('/api/app/settings/bots/delete', { id }))) await actDeleteBot(id); flash('已删除'); router.refresh(); });
   }
 
   // 回调地址带 App ID（多租户下靠它在解密前定位密钥）；未填时给占位提示。
@@ -400,7 +406,7 @@ export function BotIntegrationCard({ rows, callbackBase, agentOptions, pollerRun
                     onChange={(e) => {
                       const v = e.target.value || null;
                       start(async () => {
-                        const r = await actSetBotAgent(c.first!.id, v);
+                        const r = (await goSettingsPost<{ ok: boolean; error?: string }>('/api/app/settings/bots/set-agent', { id: c.first!.id, templateId: v })) ?? await actSetBotAgent(c.first!.id, v);
                         if (!r.ok) flash(r.error ?? (isEn ? 'Save failed' : '保存失败'), true);
                         else { flash(v ? (isEn ? 'Bound. This agent will represent the bot in this channel' : '已绑定，该渠道对话将以这个智能体出面') : (isEn ? 'Unbound, returned to General Ops Assistant' : '已解绑，回到通用助手')); router.refresh(); }
                       });

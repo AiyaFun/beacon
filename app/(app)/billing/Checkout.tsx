@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actCreateOrder, actMockPay, actPollOrder } from './actions';
+import { goBillingPost } from './go-api';
 import { Overlay } from '@/components/Overlay';
 import { PRICING, type PaidPlan, type PeriodMonths } from '@/lib/pay/pricing';
 import { fmtDateFull, fmtTime } from '@/lib/format';
@@ -60,7 +61,7 @@ export function Checkout({
 
   const poll = useCallback(
     async (outTradeNo: string) => {
-      const r = await actPollOrder(outTradeNo);
+      const r = (await goBillingPost<{ ok: boolean; status: string; failReason: string | null; grantedDays: number | null; newPlanExpiresAt: string | null }>('/api/app/billing/orders/poll', { outTradeNo })) ?? await actPollOrder(outTradeNo);
       if (!r.ok) return;
       if (r.status === 'paid') {
         stop();
@@ -82,7 +83,7 @@ export function Checkout({
     setError('');
     setPaid(null);
     start(async () => {
-      const r = await actCreateOrder({ plan, periodMonths });
+      const r = (await goBillingPost<{ ok: boolean; error?: string; outTradeNo: string; amountFen: number; qrSvg: string; codeExpiresAt: string; mocked: boolean }>('/api/app/billing/orders', { plan, periodMonths })) ?? await actCreateOrder({ plan, periodMonths });
       if (!r.ok) {
         setError(r.error ?? (lang === 'en' ? 'Failed to create order' : '下单失败'));
         return;
@@ -101,7 +102,7 @@ export function Checkout({
   function mockPay() {
     if (!order) return;
     start(async () => {
-      const r = await actMockPay(order.outTradeNo);
+      const r = (await goBillingPost<{ ok: boolean; error?: string }>('/api/app/billing/orders/mock-pay', { outTradeNo: order.outTradeNo })) ?? await actMockPay(order.outTradeNo);
       if (!r.ok) setError(r.error ?? (lang === 'en' ? 'Simulated payment failed' : '模拟支付失败'));
       else void poll(order.outTradeNo); // 立刻查一次，不等下个轮询周期
     });

@@ -1,0 +1,10 @@
+---
+import Base from '../../layouts/Base.astro';
+import { breadcrumb } from '../../lib/seo';
+import bodyHtml from '../../data/legal/payment.html?raw';
+// Next 侧本页只有自有 metadata title（无 page-seo 条目），口径照 Next page.tsx。
+const seo={title:'付款与订阅协议',description:'烽火台付款与服务订阅协议：计费模式、7 天退款保障、套餐变更与发票说明。'};
+---
+<Base title={seo.title} description={seo.description} path="/legal/payment" jsonLd={[breadcrumb('/legal/payment','付款与订阅协议')]}>
+<article class="legal-article" set:html={bodyHtml}></article>
+</Base>

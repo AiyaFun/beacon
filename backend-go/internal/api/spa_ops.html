@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>平台运维台 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.badge.red{background:#fee2e2;color:var(--err)}
+.tab{padding:6px 13px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;margin:0 6px 6px 0;font-size:13px}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}.stat b{font-size:20px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border-top:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+</style></head><body><main>
+<h1>平台运维台</h1><p class="sub">样板页（Go SPA）：跨租户只读视图，超管闸与正式站同口径（非超管接口回 404）。写动作已接 Go 会话端点（每动作同事务写审计）；连通性测试与规则候选生成只写闸门不真触发。仅限平台超管，操作前请核对目标——本页动作对真实租户生效，验证请用合成/测试租户。此页不接管 /ops 正式流量。</p>
+<div id="tabs"></div>
+<div class="card">
+<b>写面（带审计 · 谁/何时/对谁/改了什么）</b>
+<div class="small muted">全部动作先过超管闸（非超管 404），成功才落审计；本页不回显任何 Key。请只对合成/测试目标验证，勿对真实租户试错。</div>
+<div class="small" style="margin:6px 0">租户：<input id="ow-tenant" placeholder="tenantId" size="18"> <select id="ow-plan"><option>free</option><option>trial</option><option selected>personal</option><option>byok</option><option>enterprise</option></select> <input id="ow-exp" type="date"> <button id="ow-planbtn">改套餐</button></div>
+<div class="small" style="margin:6px 0">封禁：<input id="ow-reason" placeholder="封禁原因（会展示给该工作区）" size="30"> <button id="ow-susbtn">封禁该租户</button> <button id="ow-resbtn">解封该租户</button></div>
+<div class="small" style="margin:6px 0">超管位：<input id="ow-member" placeholder="memberId" size="18"> <button id="ow-grant">授予</button> <button id="ow-revoke">收回</button></div>
+<div class="small" style="margin:6px 0">渠道：<input id="ow-plabel" placeholder="名称" size="10"> <input id="ow-pvendor" placeholder="vendor 如 deepseek" size="14"> <input id="ow-purl" placeholder="baseUrl（须白名单锁定值）" size="26"> <input id="ow-pkey" placeholder="API Key（不回显）" size="14"> <input id="ow-pmodel" placeholder="模型" size="12"> <button id="ow-pcreate">新增渠道</button></div>
+<div class="small" style="margin:6px 0">渠道操作：<input id="ow-pid" placeholder="providerId" size="18"> <button id="ow-pon">启用</button> <button id="ow-poff">停用</button> <button id="ow-pdef">设默认</button> <button id="ow-pdel">删除</button> <button id="ow-ptest">平台真测（闸门·须测试渠道批准）</button></div>
+<div class="small" style="margin:6px 0">功能路由：<input id="ow-fn" placeholder="fn 如 chat/image" size="12"> <button id="ow-route">指到上方渠道</button> <button id="ow-unroute">取消指定</button></div>
+<div class="small" style="margin:6px 0">AI 配置：<input id="ow-budget" placeholder="每日预算 USD（留空不限）" size="18"> <button id="ow-cfgsave">保存全域 AI 配置</button></div>
+<div class="small" style="margin:6px 0">规则：<input id="ow-rule" placeholder="ruleId / incidentId" size="22"> <button id="ow-ract">发布</button> <input id="ow-rplat" placeholder="platform" size="10"> <input id="ow-rfield" placeholder="field" size="10"> <button id="ow-rback">回滚</button> <button id="ow-rprop">候选诊断（闸门·填左框 incidentId）</button></div>
+<div class="small muted" id="ow-out" style="margin-top:6px"></div>
+</div>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+const TABS=[['overview','总览'],['tenants','租户'],['ai','AI 渠道'],['growth','增长漏斗'],['health','采集健康'],['parser','解析规则'],['audit','审计']];
+let TAB='overview';
+document.getElementById('tabs').innerHTML=TABS.map(([k,v])=>'<button class="tab" data-t="'+k+'">'+v+'</button>').join('');
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ TAB=b.dataset.t; paint(); });
+const fmtT=t=>t?String(t).slice(0,16).replace('T',' '):'—';
+async function load(){
+  const r=await j('/api/app/ops/'+TAB+(TAB==='growth'?'?days=7':''));
+  if(r.status===404){ box.innerHTML='<div class="card">404 · 这个页面不存在（非平台管理员看不到运维台，与正式站口径一致）。</div>'; return; }
+  const d=r.data; if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  let h='';
+  if(TAB==='overview'){
+    h='<div class="stats"><div class="stat"><div class="small muted">租户总数</div><b>'+d.tenantsTotal+'</b><div class="small muted">'+(d.suspended>0?d.suspended+' 个已封禁':'无封禁')+'</div></div><div class="stat"><div class="small muted">付费租户</div><b>'+d.paidTenants+'</b><div class="small muted">按到期日折算</div></div><div class="stat"><div class="small muted">今日 AI 调用</div><b>'+d.todayCalls+'</b></div><div class="stat"><div class="small muted">今日模型花费</div><b>$'+Number(d.todayCostUsd).toFixed(2)+'</b></div><div class="stat"><div class="small muted">今日失败任务</div><b>'+d.todayFailedJobs+'</b></div></div>';
+    h+='<div class="card"><b>最近平台动作</b>'+(d.recentAudit.length?d.recentAudit.map(x=>'<div class="item small"><b>'+esc(x.actionLabel)+'</b> '+esc(x.targetLabel||x.targetId)+' · '+esc(x.actorName)+' · '+fmtT(x.createdAt)+'</div>').join(''):'<p class="muted">暂无。</p>')+'</div>';
+  } else if(TAB==='tenants'){
+    h='<div class="card"><b>租户（共 '+d.total+'）</b>'+d.tenants.map(t=>'<div class="item"><b>'+esc(t.name)+'</b> <span class="badge">'+esc(t.effectivePlan)+'</span>'+(t.status!=='active'?'<span class="badge red">'+esc(t.status)+'</span>':'')+'<div class="small muted">'+esc(t.id)+' · 建于 '+fmtT(t.createdAt)+(t.planExpiresAt?' · 到期 '+fmtT(t.planExpiresAt):'')+'</div>'+t.members.map(m=>'<div class="small">'+esc(m.name)+' <span class="badge">'+esc(m.role)+'</span>'+(m.platformAdmin?'<span class="badge red">平台管理员</span>':'')+(m.status!=='active'?'<span class="badge">'+esc(m.status)+'</span>':'')+' <span class="muted">'+esc(m.phone||m.email||'')+'</span></div>').join('')+'</div>').join('')+'</div>';
+  } else if(TAB==='ai'){
+    h='<div class="stats"><div class="stat"><div class="small muted">今日调用</div><b>'+d.day.calls+'</b><div class="small muted">Mock '+d.day.mocked+'</div></div><div class="stat"><div class="small muted">今日花费</div><b>$'+Number(d.day.costUsd).toFixed(2)+'</b></div><div class="stat"><div class="small muted">本月调用</div><b>'+d.month.calls+'</b></div><div class="stat"><div class="small muted">本月花费</div><b>$'+Number(d.month.costUsd).toFixed(2)+'</b></div></div>';
+    h+='<div class="card"><b>平台渠道</b>'+(d.providers.length?d.providers.map(p=>'<div class="item"><b>'+esc(p.label)+'</b> <span class="badge">'+esc(p.vendor)+'</span><span class="badge">'+esc(p.model)+'</span>'+(p.isDefault?'<span class="badge">默认</span>':'')+(p.enabled?'':'<span class="badge">停用</span>')+'<div class="small muted">'+esc(p.baseUrl)+' · 密钥：'+(p.hasKey?'已配置（不显示内容）':'未配置')+'</div></div>').join(''):'<p class="muted">暂无平台渠道（走 env 兜底）。</p>')+'</div>';
+    h+='<div class="card"><b>本月用量（按功能/来源）</b><div class="small">'+d.byFn.map(g=>esc(g.key)+' '+g.count+' 次/$'+Number(g.costUsd).toFixed(2)).join(' · ')+'</div><div class="small muted">'+d.bySource.map(g=>esc(g.key)+' '+g.count).join(' · ')+'</div><div class="small">预算闸：日 '+(d.config.budget&&d.config.budget.dailyUsdCap!=null?'$'+d.config.budget.dailyUsdCap:'不设')+' · 月 '+(d.config.budget&&d.config.budget.monthlyUsdCap!=null?'$'+d.config.budget.monthlyUsdCap:'不设')+'</div></div>';
+    h+='<div class="card"><b>能力缺口（report_capability_gap）</b>'+(d.gapByTool.length?d.gapByTool.map(g=>'<div class="item small">'+esc(g.tool)+' × '+g.count+'</div>').join(''):'<p class="muted">暂无。</p>')+'</div>';
+  } else if(TAB==='growth'){
+    h='<div class="card"><b>八步漏斗（近 '+d.days+' 天）</b><table><tr><th>步骤</th><th>独立数</th><th>次数</th><th>相对上一步</th></tr>'+d.steps.map(s=>'<tr><td>'+esc(s.label)+'</td><td>'+s.visitors+'</td><td>'+s.count+'</td><td>'+(s.fromPrevPct==null?'—':s.fromPrevPct+'%')+'</td></tr>').join('')+'</table><div class="small muted">凭邀请码注册 '+d.referralSignups+' · 下载：'+d.downloads.map(x=>esc(x.meta)+' '+x.count).join(' · ')+'</div></div>';
+  } else if(TAB==='health'){
+    h='<div class="card"><b>近 7 天失败任务（'+d.failedJobs.length+'）</b>'+(d.failedJobs.length?d.failedJobs.map(x=>'<div class="item small"><b>'+esc(x.name)+'</b> '+fmtT(x.startedAt)+(x.detail?' · '+esc(x.detail):'')+'</div>').join(''):'<p class="muted">没有失败任务。</p>')+'</div>';
+    h+='<div class="card"><b>带备注的采集批次（近 7 天 '+d.notedRuns.length+' / 全部 '+d.runCount7d+'）</b>'+(d.notedRuns.length?d.notedRuns.map(x=>'<div class="item small"><b>'+esc(x.platform)+'</b> '+esc(x.targetName)+' · '+fmtT(x.ranAt)+' · <span class="err">'+esc(x.note||'')+'</span></div>').join(''):'<p class="muted">暂无降级备注。</p>')+'</div>';
+    if(d.sourceBoard){
+      const sb=d.sourceBoard, cb=sb.competitor||[];
+      h+='<div class="card"><b>数据源健康板 · 竞对（纯计算零探测）</b><table><tr><th>平台</th><th>适配器链</th><th>类型</th><th>状态</th></tr>'+cb.map(x=>'<tr><td>'+esc(x.platform)+'</td><td class="small">'+esc(x.adapter)+'</td><td>'+esc(x.kind)+'</td><td>'+(x.status==='server'?'<span class="badge">服务端可抓</span>':x.status==='plugin'?'<span class="badge">靠插件回传</span>':'<span class="badge">暂缺</span>')+'</td></tr>').join('')+'</table><div class="small muted">热榜源：'+((sb.hot||[]).map(x=>esc(x.name)+' '+(x.ok?'OK':'失败')).join(' · ')||'—')+' · RSSHub：'+(sb.rsshub&&sb.rsshub.configured?(sb.rsshub.ok?'OK':'失败'):'未配置')+'</div></div>';
+    }
+    if(d.crawlers){
+      const c=d.crawlers, rows=c.rows||[];
+      h+='<div class="card"><b>AI 爬虫来访（近 '+((c.windowDays)||30)+' 天，共 '+((c.totalHits)||0)+' 次）</b>'+(rows.length?('<table><tr><th>爬虫</th><th>用途</th><th>次数</th><th>天数</th><th>最近</th></tr>'+rows.map(x=>'<tr><td>'+esc(x.agent)+'</td><td class="small">'+esc(x.purposeLabel||'')+'</td><td>'+x.hits+'</td><td>'+x.days+'</td><td class="small">'+fmtT(x.lastAt||'')+'</td></tr>').join('')+'</table>'):'<p class="muted">近 30 天没有识别到任何 AI 爬虫 —— 这是「确实没来」，不是报错。</p>')+'<div class="small muted">还没来过的：'+((c.neverSeen||[]).join('、')||'无')+'（没来≠异常）<br>国产引擎诚实清单：无公开 UA 无法识别的有 '+((c.enginesWithoutPublicUA||[]).map(x=>esc(x.engine)).join('、')||'')+' —— 它们不出现不代表没抓，只是我们不知道它们用什么名字。目录版本 '+esc(c.version||'')+'，下次校准 '+esc(c.nextReview||'')+'，明细保留 '+((c.retentionDays)||180)+' 天。</div></div>';
+    }
+    if(d.unmigrated&&d.unmigrated.length){ h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。</div>'; }
+  } else if(TAB==='parser'){
+    h='<div class="card"><b>解析事件</b>'+(d.incidents.length?d.incidents.map(x=>'<div class="item small"><b>'+esc(x.platform)+'</b> '+esc(x.scope)+' · '+esc(x.field)+' · '+esc(x.status)+' · '+fmtT(x.createdAt)+'</div>').join(''):'<p class="muted">暂无。</p>')+'</div>';
+    h+='<div class="card"><b>解析规则（前 100）</b>'+(d.rules.length?d.rules.map(x=>'<div class="item small"><b>'+esc(x.platform)+'/'+esc(x.field)+'</b> <span class="badge">'+esc(x.status)+'</span><span class="badge">v'+x.version+'</span>'+(x.hitRate!=null?'<span class="badge">命中 '+Number(x.hitRate).toFixed(2)+'</span>':'<span class="badge">未验证</span>')+'<div class="muted">'+esc((x.selectors||[]).join(' ; '))+'</div></div>').join(''):'<p class="muted">暂无规则。</p>')+'<div class="small muted">发布/回滚已接下方写面卡（带审计）。</div></div>';
+  } else if(TAB==='audit'){
+    h='<div class="card"><b>审计日志（只读不可删）</b>'+(d.logs.length?d.logs.map(x=>'<div class="item small"><b>'+esc(x.actionLabel)+'</b> '+esc(x.targetLabel||x.targetId)+' · '+esc(x.actorName)+' · '+fmtT(x.createdAt)+'</div>').join(''):'<p class="muted">暂无记录。</p>')+'</div>';
+  }
+  box.innerHTML=h;
+}
+function paint(){ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB)); load(); }
+paint();
+
+async function opost(path,body){ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const d=await r.json().catch(()=>({})); document.getElementById('ow-out').textContent=(d.ok?'已执行（审计已落账）':(d.error||('失败 '+r.status))); if(d.ok)load(); }
+const owv=id=>document.getElementById(id).value.trim();
+document.getElementById('ow-planbtn').onclick=()=>opost('/api/app/ops/tenant/plan',{tenantId:owv('ow-tenant'),plan:document.getElementById('ow-plan').value,expiresAt:owv('ow-exp')||null});
+document.getElementById('ow-susbtn').onclick=()=>opost('/api/app/ops/tenant/suspend',{tenantId:owv('ow-tenant'),reason:owv('ow-reason')});
+document.getElementById('ow-resbtn').onclick=()=>opost('/api/app/ops/tenant/resume',{tenantId:owv('ow-tenant')});
+document.getElementById('ow-grant').onclick=()=>opost('/api/app/ops/member/platform-admin',{memberId:owv('ow-member'),value:true});
+document.getElementById('ow-revoke').onclick=()=>opost('/api/app/ops/member/platform-admin',{memberId:owv('ow-member'),value:false});
+document.getElementById('ow-pcreate').onclick=()=>opost('/api/app/ops/provider/create',{label:owv('ow-plabel'),vendor:owv('ow-pvendor'),baseUrl:owv('ow-purl'),apiKey:owv('ow-pkey'),model:owv('ow-pmodel')});
+document.getElementById('ow-pon').onclick=()=>opost('/api/app/ops/provider/toggle',{id:owv('ow-pid'),enabled:true});
+document.getElementById('ow-poff').onclick=()=>opost('/api/app/ops/provider/toggle',{id:owv('ow-pid'),enabled:false});
+document.getElementById('ow-pdef').onclick=()=>opost('/api/app/ops/provider/toggle',{id:owv('ow-pid'),isDefault:true});
+document.getElementById('ow-pdel').onclick=()=>opost('/api/app/ops/provider/delete',{id:owv('ow-pid')});
+document.getElementById('ow-ptest').onclick=()=>opost('/api/app/ops/provider/platform-test',{id:owv('ow-pid')});
+document.getElementById('ow-route').onclick=()=>opost('/api/app/ops/provider/routing',{fn:owv('ow-fn'),providerId:owv('ow-pid')});
+document.getElementById('ow-unroute').onclick=()=>opost('/api/app/ops/provider/routing',{fn:owv('ow-fn'),providerId:''});
+document.getElementById('ow-cfgsave').onclick=()=>{ const b=owv('ow-budget'); opost('/api/app/ops/ai-config/save',{functions:{},budget:{dailyUsdCap:b?Number(b):null,monthlyUsdCap:null}}); };
+document.getElementById('ow-ract').onclick=()=>opost('/api/app/ops/rule/activate',{ruleId:owv('ow-rule')});
+document.getElementById('ow-rback').onclick=()=>opost('/api/app/ops/rule/rollback',{platform:owv('ow-rplat'),field:owv('ow-rfield')});
+document.getElementById('ow-rprop').onclick=()=>opost('/api/app/ops/parser/propose-diagnose',{incidentId:owv('ow-rule')});
+</script></main></body></html>

@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { actIssueOaBindCode } from './account-actions';
+import { goSettingsPost } from './go-api';
 
 // 绑定企业应用账号。企业版专属——SaaS 上这张卡不渲染（页面侧用 can('oaLogin') 判）。
 export function OaBindCard({ providerName, bound }: { providerName: string | null; bound: boolean }) {
@@ -15,7 +16,7 @@ export function OaBindCard({ providerName, bound }: { providerName: string | nul
   function issue() {
     setMsg('');
     start(async () => {
-      const r = await actIssueOaBindCode();
+      const r = (await goSettingsPost<{ ok: boolean; code?: string; message?: string }>('/api/app/settings/account/oa-bind-code', {})) ?? await actIssueOaBindCode();
       if (r.ok && r.code) setCode(r.code);
       else setMsg(r.message ?? (isEn ? 'Failed to get binding code' : '获取失败'));
     });

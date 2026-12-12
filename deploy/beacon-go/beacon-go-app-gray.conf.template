@@ -1,0 +1,25 @@
+# 【未启用模板】Beacon Go /api/app/* 分流（代码侧准备，2026-10-18）。
+# 本文件是 .template，不被任何站点配置 include，线上不生效。
+# 启用步骤（需 aiya 单独批准后运维执行，本模板本身不构成启用）：
+#   1. 先完成 docs/Go切流检查清单.md 的启用前检查（契约回放+回退验证脚本通过）。
+#   2. 把本文件复制为 beacon-go-app-gray.conf，在站点配置里 include 它；
+#   3. nginx -t && nginx -s reload；观察 Go 与 Next 错误率至少一个业务高峰。
+# 【回滚】注释掉 include 本文件的那一行，nginx -t && nginx -s reload 即全部回 Next；
+#         或保留 include、把下面 location 的 proxy_pass 改回 beacon_web 后 reload。
+# 原理同只读灰度：先只切 GET/HEAD 到 Go(3071)，写方法回落 Next(@beacon_go_next 在
+# beacon-go-gray.conf 中已定义，启用本段时须与它同站点共存)。
+location ^~ /api/app/ {
+    if ($request_method !~ ^(GET|HEAD)$) { return 418; }
+    error_page 418 = @beacon_go_next;
+    proxy_pass http://beacon_go;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+}

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>人设与记忆 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+.bar{height:8px;background:#f5f0e8;border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brand)}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+input,textarea,select{padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px;width:100%}
+label{font-size:12.5px;color:var(--mut)}
+</style></head><body><main>
+<h1>人设与记忆</h1><p class="sub">样板页（Go SPA）：人设卡/风格指纹/记忆/版本/账号走 Go 读面。保存/记忆增删改/版本回滚已接 Go 会话端点（轮11）；冷启动/风格分析/优化走 LLM 闸门（无渠道如实报错）。此页不接管 /persona 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/persona/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  const c=d.card;
+  const F=(k,label,val,area)=>'<div style="margin:6px 0"><label>'+label+'</label>'+(area?'<textarea id="pf-'+k+'" rows="2">'+esc(val||'')+'</textarea>':'<input id="pf-'+k+'" value="'+esc(val||'')+'"/>')+'</div>';
+  let h='<div class="card"><b>人设卡（可编辑）</b> <span class="badge">完善度 '+d.completeness+'%</span>'+(d.blank?'<span class="badge">还没起步</span>':'')+'<div class="bar" style="margin:8px 0"><i style="width:'+d.completeness+'%"></i></div>'
+    +F('identity','我是谁',c.identity)+F('audience','目标受众',c.audience)+F('valueProp','价值主张',c.valueProp,1)+F('tone','语气风格',c.tone)+F('niche','行业/赛道',c.niche)
+    +F('canDo','能做（逗号分隔）',(c.canDo||[]).join('，'))+F('cantDo','不能做（逗号分隔）',(c.cantDo||[]).join('，'))+F('platforms','主战平台（逗号分隔，如 小红书,抖音）',(c.platforms||[]).join('，'))
+    +'<div style="margin-top:8px"><button class="btn" id="save">保存人设</button> <button class="btn" id="analyze">风格分析</button> <button class="btn" id="cold">冷启动追问</button> <button class="btn" id="optmem">优化记忆建议</button></div><div class="small muted" style="margin-top:4px">保存会留新版本并写入一条人设记忆；平台名过白名单清洗（认不出的丢掉）。</div></div>';
+  const fp=d.fingerprint; const layer=(name,arr)=>'<div class="item"><b>'+name+'</b><div class="small">'+(arr.length?arr.map(x=>esc(x.tag)+'（'+Number(x.score).toFixed(2)+'×'+x.count+'）').join(' · '):'<span class="muted">暂无</span>')+'</div></div>';
+  h+='<div class="card"><b>风格指纹</b>'+layer('声音',fp.voice)+layer('形式',fp.format)+layer('选题',fp.topic)+'</div>';
+  h+='<div class="card"><b>记忆（'+d.memories.length+'）</b><div style="margin:8px 0"><select id="mt" style="width:auto"><option value="fact">事实</option><option value="preference">偏好</option><option value="performance">绩效</option><option value="persona">人设</option></select> <input id="mc" style="width:60%" placeholder="新记忆（≤300 字，写成陈述句）"/> <button class="btn" id="madd">添加</button></div>'
+    +(d.memories.length?d.memories.map(m=>'<div class="item"><span class="badge">'+esc(m.typeLabel||m.type)+'</span>'+(m.active?'<span class="badge">生效中</span>':'<span class="badge">已停用</span>')+(m.shared?'<span class="badge">工作区共享</span>':'')+'<div class="small">'+esc(m.content)+'</div><div class="small muted">置信 '+Number(m.confidence).toFixed(2)+' · 命中 '+m.hitCount+'</div><button class="btn" data-med="'+esc(m.id)+'">改</button> <button class="btn" data-mdel="'+esc(m.id)+'">删</button></div>').join(''):'<p class="muted">暂无记忆。</p>')+'<div class="small muted">注：注入明细（哪些真被注入）未迁，本页只按生效/置信展示。</div></div>';
+  h+='<div class="card"><b>账号成长小结</b><div class="small">草稿 '+d.stats.drafts+' · 发布记录 '+d.stats.records+' · 素材 '+d.stats.materials+' · 选题状态 '+esc(JSON.stringify(d.stats.topicStates))+'</div></div>';
+  h+='<div class="card"><b>工作区账号</b>'+d.accounts.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="badge">'+esc(x.platformLabel)+'</span>'+(x.current?'<span class="badge">当前</span>':'')+'<span class="small muted"> 草稿 '+x.drafts+' · 发布 '+x.records+'</span></div>').join('')+'</div>';
+  h+='<div class="card"><b>人设版本历史</b>'+(d.versions.length?d.versions.map(v=>'<div class="item small">v'+v.version+' · '+esc(String(v.createdAt||'').slice(0,16).replace('T',' '))+' · '+esc((v.card&&v.card.identity)||'（未填身份）')+' <button class="btn" data-rb="'+esc(v.id)+'">回滚到这版</button></div>').join(''):'<p class="muted">暂无版本快照。</p>')+'<div class="small muted">回滚=把旧快照当一次新编辑留痕，不删后续版本。</div></div>';
+  h+='<div class="card"><b>冷启动贴链接样单（只登记不真采）</b><div class="small muted">贴自己的作品链接建回流骨架、贴同行主页链接先订阅——都只登记，绝不在这里派采集；真名/真数据等你明确发起采集后回填。</div><textarea id="seed-own" placeholder="自己的作品链接，一行一条（最多 3 条）" style="margin-top:6px"></textarea><textarea id="seed-comp" placeholder="同行主页链接，一行一条（最多 3 条）"></textarea><div><button class="btn" id="seedgo">登记样单</button> <span class="small" id="seed-out"></span></div></div>';
+  h+='<div class="card"><b>记忆注入明细（只读）</b><div id="inj"><span class="small muted">加载中…</span></div></div>';
+  if(d.unmigrated&&d.unmigrated.length){ h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。</div>'; }
+  box.innerHTML=h;
+  const post=async(path,body)=>{ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(!r.data.ok)alert(r.data.error||('失败 '+r.status)); else if(r.data.note)alert(r.data.note); await load(); return r; };
+  const split=v=>v.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
+  document.getElementById('save').onclick=()=>post('/api/app/persona/save',{card:{identity:document.getElementById('pf-identity').value,audience:document.getElementById('pf-audience').value,valueProp:document.getElementById('pf-valueProp').value,tone:document.getElementById('pf-tone').value,niche:document.getElementById('pf-niche').value,canDo:split(document.getElementById('pf-canDo').value),cantDo:split(document.getElementById('pf-cantDo').value),platforms:split(document.getElementById('pf-platforms').value)}});
+  j('/api/app/persona/injection').then(rr=>{ const el=document.getElementById('inj'); if(!el)return; const dd=rr.data; if(!dd.ok){ el.innerHTML='<span class="err">'+esc(dd.error||'加载失败')+'</span>'; return; } el.innerHTML='<div class="small muted">已生效 '+dd.active+' 条 · 注入位 '+dd.limit+' · 本次带上 '+dd.injected.length+' 条 · 排队中 '+dd.queued+' 条</div>'+dd.injected.map(m=>'<div class="item small"><span class="badge">在用</span> '+esc(m.content)+' <span class="muted">（置信 '+Number(m.confidence).toFixed(2)+' · 验证 '+m.hitCount+' 次）</span></div>').join('')+(dd.skipped.length?dd.skipped.map(m=>'<div class="item small"><span class="badge">被跳过·像指令</span> <span class="muted">'+esc(m.reason)+'</span></div>').join(''):''); });
+  document.getElementById('seedgo').onclick=async()=>{ const out=document.getElementById('seed-out'); const lines=id=>document.getElementById(id).value.split(/\n/).map(x=>x.trim()).filter(Boolean); out.textContent='登记中…'; const r=await j('/api/app/persona/coldstart-seed',{method:'POST',body:JSON.stringify({ownUrls:lines('seed-own'),competitorUrls:lines('seed-comp')})}); if(!r.data.ok){ out.innerHTML='<span class="err">'+esc(r.data.error||'失败')+'</span>'; return; } const f=x=>x.failed.map(y=>y.url+'（'+y.reason+'）').join('；'); out.innerHTML='<span class="ok">自有登记 '+r.data.own.ok+' 条'+(r.data.own.failed.length?'，失败：'+esc(f(r.data.own)):'')+'；同行订阅 '+r.data.competitors.ok+' 条'+(r.data.competitors.failed.length?'，失败：'+esc(f(r.data.competitors)):'')+'</span>'; };
+  document.getElementById('analyze').onclick=async()=>{ const r=await j('/api/app/persona/analyze-style',{method:'POST',body:'{}'}); alert(r.data.ok?'风格分析完成'+(r.data.mocked?'（估算/未接真模型）':'')+'，指纹已更新':'失败：'+(r.data.error||r.status)); if(r.data.ok)load(); };
+  document.getElementById('optmem').onclick=async()=>{ const r=await j('/api/app/persona/optimize',{method:'POST',body:'{}'}); if(!r.data.ok){ alert(r.data.error||'失败'); return; } const ps=(r.data.proposals||[]).map(x=>'· '+x.text+'（依据：'+x.evidence+'）').join('\n'); alert(r.data.summary+'\n'+r.data.embedNote+(ps?'\n人设建议（只提议，改不改由你）：\n'+ps:'')); load(); };
+  document.getElementById('cold').onclick=async()=>{
+    const sentence=prompt('用一句话介绍你的账号（至少 4 个字）：',''); if(!sentence)return;
+    const r=await j('/api/app/persona/ask-questions',{method:'POST',body:JSON.stringify({sentence})});
+    if(!r.data.ok){ alert(r.data.error||'失败'); return; }
+    if(r.data.fallback) alert('AI 追问不可用，已退回固定五问（照样能往下走）。');
+    const answers=[];
+    for(const q of r.data.questions){
+      const a=prompt(q.question+'\n（可空=跳过）'+(q.hint?'\n提示：'+q.hint:''),'');
+      answers.push({key:q.key,question:q.question,answer:a||'',skipped:!a});
+    }
+    const e=await j('/api/app/persona/expand',{method:'POST',body:JSON.stringify({sentence,answers})});
+    if(!e.data.ok){ alert(e.data.error||'扩写失败'); return; }
+    const card=e.data.draft.card;
+    const set=(id,v)=>{ const el=document.getElementById(id); if(el)el.value=v||''; };
+    set('pf-identity',card.identity); set('pf-audience',card.audience); set('pf-valueProp',card.valueProp); set('pf-tone',card.tone); set('pf-niche',card.niche);
+    set('pf-canDo',(card.canDo||[]).join('，')); set('pf-cantDo',(card.cantDo||[]).join('，')); set('pf-platforms',(card.platforms||[]).join('，'));
+    alert(e.data.draft.degraded?'AI 扩写不可用，已生成本地草稿（只搬你说过的话）填入表单，逐项确认后点「保存人设」。':'AI 扩写完成并填入表单'+(e.data.draft.mocked?'（估算/未接真模型）':'')+'，逐项确认后点「保存人设」。');
+  };
+  document.getElementById('madd').onclick=()=>post('/api/app/persona/memory/add',{type:document.getElementById('mt').value,content:document.getElementById('mc').value});
+  box.querySelectorAll('[data-med]').forEach(b=>b.onclick=async()=>{ const m=d.memories.find(x=>x.id===b.dataset.med); const t=prompt('修改记忆（只改内容，置信提到 0.9 并生效）：',m.content); if(t==null)return; await post('/api/app/persona/memory/update',{id:m.id,content:t}); });
+  box.querySelectorAll('[data-mdel]').forEach(b=>b.onclick=async()=>{ if(confirm('删除这条记忆？'))await post('/api/app/persona/memory/delete',{id:b.dataset.mdel}); });
+  box.querySelectorAll('[data-rb]').forEach(b=>b.onclick=async()=>{ if(confirm('回滚到这一版？会产生一个新版本留痕。'))await post('/api/app/persona/rollback',{versionId:b.dataset.rb}); });
+}
+load();
+</script></main></body></html>

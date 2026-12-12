@@ -6,6 +6,7 @@ import { Card } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { useI18n } from '@/lib/i18n';
 import { actRequestBindPhoneCode, actBindPhone, actUnbindPhone, actUnbindWechat } from './actions';
+import { goSettingsPost } from './go-api';
 
 type Props = {
   maskedPhone: string | null; // 已脱敏（138****1234）；null = 未绑定
@@ -55,7 +56,7 @@ export function AccountSecurityCard({
   function sendCode() {
     setMsg('');
     start(async () => {
-      const r = await actRequestBindPhoneCode(phone);
+      const r = (await goSettingsPost<{ ok: boolean; message?: string }>('/api/app/settings/account/request-bind-code', { phone })) ?? await actRequestBindPhoneCode(phone);
       if (r.ok) {
         setCodeSent(true);
         setCooldown(60);
@@ -73,7 +74,7 @@ export function AccountSecurityCard({
   function bindPhone() {
     setMsg('');
     start(async () => {
-      const r = await actBindPhone(phone, code);
+      const r = (await goSettingsPost<{ ok: boolean; message?: string }>('/api/app/settings/account/bind-phone', { phone, code })) ?? await actBindPhone(phone, code);
       if (r.ok) {
         resetPhoneForm();
         router.refresh(); // 服务端重新渲染，显示新的已绑定状态
@@ -87,7 +88,7 @@ export function AccountSecurityCard({
     if (!window.confirm(isEn ? 'Unbind phone number? After unbinding, you will only be able to log in via WeChat.' : '确定解绑手机号吗？解绑后将只能通过微信登录本账号。')) return;
     setMsg('');
     start(async () => {
-      const r = await actUnbindPhone();
+      const r = (await goSettingsPost<{ ok: boolean; message?: string }>('/api/app/settings/account/unbind-phone', {})) ?? await actUnbindPhone();
       if (r.ok) router.refresh();
       else setMsg(r.message ?? (isEn ? 'Unbinding failed' : '解绑失败'));
     });
@@ -97,7 +98,7 @@ export function AccountSecurityCard({
     if (!window.confirm(isEn ? 'Unbind WeChat? After unbinding, you will only be able to log in via phone SMS verification code.' : '确定解绑微信吗？解绑后将只能通过手机号验证码登录本账号。')) return;
     setMsg('');
     start(async () => {
-      const r = await actUnbindWechat();
+      const r = (await goSettingsPost<{ ok: boolean; message?: string }>('/api/app/settings/account/unbind-wechat', {})) ?? await actUnbindWechat();
       if (r.ok) router.refresh();
       else setMsg(r.message ?? (isEn ? 'Unbinding failed' : '解绑失败'));
     });

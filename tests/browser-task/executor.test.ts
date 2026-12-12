@@ -115,20 +115,56 @@ describe('真机暴露的两处（2026-09-04）', () => {
     expect(wallAt, '等上下文必须在跑登录墙判据之前').toBeGreaterThan(settleAt);
   });
 
-  it('🔒 登录墙：推到前台的必须是**执行器自己那一页**，且每轮重新导航再判', () => {
+  it('🔒 登录墙：推到前台的必须是**执行器自己那一页**，且登上之后要回目标页再判', () => {
     // 2026-09-04 审计查出的致命错：bring_to_front 用 PUT /json/new **另开一个标签**给用户登录，
     // 而等待循环盯的是 Cdp::open 绑的原来那一页——那页在后台永不重载，DOM 一直是登录墙那一版。
     // 用户登完了，循环仍每 3 秒判「还没登上」，空转到超时后告诉他「等了 5 分钟还没登上」——与事实相反。
     const cb = strip(read('desktop/src-tauri/src/collect_browser.rs'));
     expect(cb, 'focus_window 又去开新标签了（必须只提窗口，不开页）').not.toMatch(/json\/new/);
     expect(cb).toMatch(/pub fn focus_window\(\)/);
-    const i = exCode.indexOf('wall["kind"] == "login"');
-    const seg = exCode.slice(i, i + 2200);
-    // 实现已抽成共用的 wait_for_login（两条判据路径共用），这里钉那个例程的内部行为
+    // 实现已抽成共用的 wait_for_login → wait_until_logged_in，这里钉那个例程的内部行为
     const wfl = exCode.slice(exCode.indexOf('async fn wait_for_login('), exCode.indexOf('async fn run_in_page('));
     expect(wfl, '没对自己那一页发 Page.bringToFront').toContain('Page.bringToFront');
-    expect(wfl, '等待循环里没有每轮重新导航——登录后站点会把他带走，判的就不是要采的那一页')
-      .toMatch(/for _ in 0\.\.LOGIN_WAIT_ROUNDS[\s\S]{0,400}Page\.navigate/);
+    expect(wfl, '登上之后没回目标页——登录后站点会把他带走，判的就不是要采的那一页')
+      .toMatch(/for _ in 0\.\.LOGIN_WAIT_ROUNDS[\s\S]*Page\.navigate/);
+  });
+
+  it('🔒 等登录时只许原地看：绝不隔几秒把用户正在填的登录页导航一次', () => {
+    // 2026-09-20 真机（小红书创作服务平台）：用户正在填手机号，页面「马上又刷新了一次」。
+    // 原先每轮都 Page.navigate 回目标页再判——目标页又跳回登录页，等于每 4 秒把他填到一半的
+    // 表单冲掉一次：手机号填不完、短信验证码等不到、二维码 4 秒一换（私聊发出去的截图当场作废）。
+    // 上面那条守卫当时钉的正是「每轮重新导航」，它把这个缺陷当成了要求。
+    const from = exCode.indexOf('async fn wait_until_logged_in(');
+    expect(from, '找不到共用的等待循环').toBeGreaterThan(-1);
+    const body = exCode.slice(from, exCode.indexOf('\nasync fn ', from + 10));
+    const loop = body.slice(body.indexOf('for _ in 0..LOGIN_WAIT_ROUNDS'));
+    expect(loop.length, '等待循环不见了').toBeGreaterThan(100);
+    // 循环里只许有一处导航，且必须排在「原地判 → 连续几轮都不在了」这道闸后面
+    expect((loop.match(/Page\.navigate/g) ?? []).length, '循环里的导航不止一处').toBe(1);
+    expect(loop.match(/Page\.reload/), '循环里不许 reload').toBeNull();
+    const peekAt = loop.indexOf('peek_wall(page, probe)');
+    const gateAt = loop.indexOf('if clear_streak < LOGIN_CLEAR_STREAK || rechecks >= LOGIN_MAX_RECHECKS { continue; }');
+    const navAt = loop.indexOf('Page.navigate');
+    expect(peekAt, '循环里没有原地判').toBeGreaterThan(-1);
+    expect(gateAt, '没有「连续几轮墙都不在了 + 复判次数上限」这道闸').toBeGreaterThan(peekAt);
+    expect(navAt, '导航排在闸前面——又变回每轮都刷他一次了').toBeGreaterThan(gateAt);
+    // 墙还在（或这一轮没判成）必须当场 continue，走不到导航那一行
+    expect(loop.slice(peekAt, gateAt), '墙还在时没有 continue').toMatch(/_ => \{ clear_streak = 0; continue; \}/);
+    // 原地判自己不许动页面
+    const peek = exCode.slice(exCode.indexOf('async fn peek_wall('), from);
+    expect(peek).not.toMatch(/Page\.navigate|Page\.reload|location\.(href|reload|assign|replace)\s*[=(]/);
+    // 两个入口都不许自己带循环/导航（都交给共用例程），否则修了一处漏一处
+    for (const name of ['wait_for_login', 'wait_for_backend_login']) {
+      const i = exCode.indexOf(`async fn ${name}(`);
+      const fn = exCode.slice(i, exCode.indexOf('\n}\n', i));
+      expect(fn, `${name} 没走共用的等待例程`).toContain('wait_until_logged_in(');
+      expect(fn, `${name} 自己又导航了`).not.toContain('Page.navigate');
+    }
+    // 软信号那条路要把软判据带进来：只看硬信号的话第一眼就是「墙不在了」，等于一秒没等
+    expect(exCode).toMatch(/wait_for_login\(page, page_url, login_wall, Some\(logged_out\), help\)/);
+    // 同一份文档不许把后台脚本注入第二遍（common.js 顶层有 const，会抛「已声明」）
+    const inj = exCode.slice(exCode.indexOf('async fn inject_and_probe('), exCode.indexOf('async fn inject_and_probe(') + 600);
+    expect(inj).toMatch(/__beaconBackendProbe === 'function'[\s\S]{0,200}if has != true/);
   });
 
   it('🔒 判登录墙之前要等重定向落定（整页跳转到 /login 的站点）', () => {
@@ -183,9 +219,14 @@ describe('真机暴露的两处（2026-09-04）', () => {
     const timeout = Number(exCode.match(/const TASK_TIMEOUT_SECS: u64 = (\d+)/)?.[1]);
     expect(rounds, '找不到 LOGIN_WAIT_ROUNDS').toBeGreaterThan(0);
     expect(timeout, '找不到 TASK_TIMEOUT_SECS').toBeGreaterThan(0);
-    const waitBudget = rounds * 4.2;
+    // 2026-09-20 起每轮只原地看一眼（3s），不再导航；总时长另有墙钟上限，以较大者为准
+    const budget = Number(exCode.match(/const LOGIN_WAIT_BUDGET_SECS: u64 = (\d+)/)?.[1]);
+    expect(budget, '找不到 LOGIN_WAIT_BUDGET_SECS').toBeGreaterThan(0);
+    expect(exCode, '等待循环没卡墙钟上限').toMatch(/Duration::from_secs\(LOGIN_WAIT_BUDGET_SECS\)/);
+    const waitBudget = Math.max(budget, rounds * 3);
+    // +105：最后一次复判的 settle 最坏 ~45s，加上取脚本/渲染/解析的 60s 余量
     expect(timeout, `超时 ${timeout}s 罩不住登录等待 ${Math.round(waitBudget)}s —— 等待会被腰斩`)
-      .toBeGreaterThan(waitBudget + 60);
+      .toBeGreaterThan(waitBudget + 105);
     expect(exCode, '超时值写死在字面量里，会和等待预算各改各的').toMatch(/timeout\(Duration::from_secs\(TASK_TIMEOUT_SECS\)/);
   });
 

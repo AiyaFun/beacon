@@ -28,6 +28,20 @@ export type ToolRow = {
   allowedByRole: boolean;
 };
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function AgentTools({ tools, readOnly }: { tools: ToolRow[]; readOnly: boolean }) {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -51,7 +65,7 @@ export function AgentTools({ tools, readOnly }: { tools: ToolRow[]; readOnly: bo
     setErr('');
     setBusy(name);
     start(async () => {
-      const r = await actToggleAgentTool(name, next);
+      const r = (await goApp('extension/tools/toggle', { name, enabled: next })) ?? await actToggleAgentTool(name, next);
       // 必须在**任何 return 之前**清掉，否则失败那一行会一直卡在禁用态
       setBusy('');
       if (!r.ok) {

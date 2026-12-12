@@ -12,6 +12,20 @@ import { useImeGuard } from '@/lib/ime';
 // actReject，回写偏好记忆，让后续推荐更懂用户。
 const QUICK_REASONS = ['不感兴趣', '做过了', '不合人设'];
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function TopicActions({ topicId, title }: { topicId: string; title: string }) {
   const { lang } = useI18n();
   const ime = useImeGuard(); // 组字中的回车是上屏，不是提交（lib/ime.ts）
@@ -38,7 +52,7 @@ export function TopicActions({ topicId, title }: { topicId: string; title: strin
     setMsg(null);
     start(async () => {
       try {
-        const r = await actAccept(topicId);
+        const r = (await goApp('topics/accept', { topicId })) ?? await actAccept(topicId);
         if (!r.ok) {
           show(
             false,
@@ -65,7 +79,7 @@ export function TopicActions({ topicId, title }: { topicId: string; title: strin
     setMsg(null);
     start(async () => {
       try {
-        const r = await actReject(topicId, reasonText);
+        const r = (await goApp('topics/reject', { topicId, reason: reasonText })) ?? await actReject(topicId, reasonText);
         if (!r.ok) {
           show(
             false,

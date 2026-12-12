@@ -9,6 +9,20 @@ import { useI18n } from '@/lib/i18n';
 type Insight = { kind: string; text: string };
 
 // 发布回流表的行内「更新数据」：回填最新流量 → 滚动快照 → 触发账号属性学习
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function MetricsUpdater({
   publishId,
   initial,
@@ -35,7 +49,7 @@ export function MetricsUpdater({
   function submit() {
     setErr('');
     start(async () => {
-      const r = await actUpdateMetrics(publishId, { ...form, completion: form.completion });
+      const r = (await goApp('data/update-metrics', { publishId, ...form })) ?? await actUpdateMetrics(publishId, { ...form, completion: form.completion });
       if (!r.ok) {
         setErr(r.error ?? (isEn ? 'Update failed' : '更新失败'));
         return;

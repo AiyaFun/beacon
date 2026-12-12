@@ -69,6 +69,21 @@ function scoreColor(score: number): string {
   return 'var(--red)';
 }
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function Rewriter({
   draftId,
   initialText,
@@ -318,7 +333,7 @@ export function Rewriter({
   function saveAsHuman() {
     if (!draftId || !result) return;
     start(async () => {
-      const r = await actSaveHumanVersion(draftId, result.rewritten);
+      const r = (await goApp('studio/human-version', { draftId, content: result.rewritten })) ?? (await actSaveHumanVersion(draftId, result.rewritten));
       if (r.ok) {
         setSaved(isEn ? `Saved as Human Final v${r.seq}` : `已存为人工终稿 第${r.seq}版`);
         router.refresh();
@@ -331,7 +346,7 @@ export function Rewriter({
   function saveManualEdit() {
     if (!draftId || !text.trim()) return;
     start(async () => {
-      const r = await actSaveHumanVersion(draftId, text);
+      const r = (await goApp('studio/human-version', { draftId, content: text })) ?? (await actSaveHumanVersion(draftId, text));
       if (r.ok) {
         setSaved(isEn ? `Saved as Human Final v${r.seq}` : `已存为人工终稿 第${r.seq}版`);
         router.refresh();

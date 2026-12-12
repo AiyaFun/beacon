@@ -85,16 +85,16 @@
       const payload = d.__beacon === 'op-start' ? { url: d.url } : d.__beacon === 'op-step' ? { step: d.step } : {};
       chrome.runtime
         .sendMessage({ type, ...payload })
-        .then((r) => window.postMessage({ __beacon: 'op-result', id: d.id, result: r || { ok: false, error: '插件没有返回结果' } }, '*'))
+        .then((r) => window.postMessage({ __beacon: 'op-result', id: d.id, result: r || { ok: false, error: '插件没有返回结果' } }, location.origin))
         // 插件被禁用/重载时 sendMessage 会抛。如实回一条失败，别让页面那边一直等到超时
-        .catch((e) => window.postMessage({ __beacon: 'op-result', id: d.id, result: { ok: false, error: String((e && e.message) || e) } }, '*'));
+        .catch((e) => window.postMessage({ __beacon: 'op-result', id: d.id, result: { ok: false, error: String((e && e.message) || e) } }, location.origin));
     }
   });
 
   // 后台的批量进度（chrome.tabs.sendMessage 送到本内容脚本）→ 转发给 app 页面
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && (msg.type === 'batch-progress' || msg.type === 'batch-done')) {
-      window.postMessage({ __beacon: msg.type, data: msg }, '*');
+      window.postMessage({ __beacon: msg.type, data: msg }, location.origin);
     }
     return undefined;
   });

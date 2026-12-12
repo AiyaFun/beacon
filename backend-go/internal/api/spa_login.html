@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>登录 · 烽火台 Beacon</title>
+<style>
+  :root{--bg:#fafaf7;--card:#fff;--ink:#141413;--muted:#6f6e69;--line:#e8e6dc;--brand:#d97757;--danger:#b42318}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .login-card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px}
+  h1{font-size:20px;margin:0 0 6px}
+  .sub{font-size:13px;color:var(--muted);margin-bottom:18px}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  .tab{padding:6px 12px;border-radius:6px;border:1px solid transparent;background:transparent;cursor:pointer;font-size:13px;color:var(--muted)}
+  .tab.active{background:#f3f1e8;color:var(--ink);font-weight:600}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  input[type=text],input[type=tel],input[type=password]{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+  .row{display:flex;gap:8px;align-items:center}
+  .btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;font-weight:500}
+  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);width:100%}
+  .btn.brand{background:var(--brand);color:#fff;border-color:var(--brand);width:100%}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .banner{background:#f6f4ec;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:14px}
+  .err{background:#fef3f2;border:1px solid #fecdca;color:var(--danger);border-radius:8px;padding:9px 12px;font-size:12px;margin-bottom:12px;display:none}
+  .dev-hint{background:#eef4ff;border:1px solid #c7d7fe;color:#1d4ed8;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:12px;display:none}
+  .consent{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);margin:12px 0}
+  .divider{border-top:1px solid var(--line);margin:18px 0;position:relative;text-align:center}
+  .Foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px;color:var(--muted)}
+  a{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="login-card" id="app">
+  <h1 id="title">登录烽火台</h1>
+  <div class="sub" id="subtitle">手机号免密登录（首次验证自动开通工作台），或使用本地账号密码</div>
+  <div id="inviteBanner" class="banner" style="display:none"></div>
+  <div id="errBox" class="err"></div>
+  <div id="devBox" class="dev-hint"></div>
+
+  <div class="tabs">
+    <button type="button" class="tab active" id="tabPhone" onclick="switchTab('phone')">手机验证码</button>
+    <button type="button" class="tab" id="tabPwd" onclick="switchTab('pwd')">账号密码</button>
+  </div>
+
+  <div id="panePhone">
+    <div class="field">
+      <label id="lblPhone">手机号（中国大陆 11 位）</label>
+      <input type="tel" id="phone" maxlength="11" placeholder="13800000000"/>
+    </div>
+    <div class="field">
+      <label id="lblCode">6 位验证码</label>
+      <div class="row">
+        <input type="text" id="code" maxlength="6" placeholder="123456"/>
+        <button type="button" class="btn" id="btnSendCode" style="white-space:nowrap" onclick="sendCode()">获取验证码</button>
+      </div>
+    </div>
+    <label class="consent">
+      <input type="checkbox" id="agreed" checked/>
+      <span id="consentText">我已阅读并同意 <a href="/legal/terms" target="_blank">《用户服务协议》</a> 与 <a href="/legal/privacy" target="_blank">《隐私政策》</a></span>
+    </label>
+    <button type="button" class="btn primary" id="btnVerify" onclick="verifyPhone()">登录 / 注册</button>
+  </div>
+
+  <div id="panePwd" style="display:none">
+    <div class="field">
+      <label id="lblName">用户名 / 姓名</label>
+      <input type="text" id="username" placeholder="管理员姓名"/>
+    </div>
+    <div class="field">
+      <label id="lblPwd">密码</label>
+      <input type="password" id="password" placeholder="至少 8 位"/>
+    </div>
+    <button type="button" class="btn primary" id="btnPwdLogin" onclick="loginPassword()">密码登录</button>
+  </div>
+
+  <div class="divider"></div>
+  <div class="row" style="flex-direction:column;gap:8px">
+    <a id="wechatBtn" class="btn" href="/api/auth/wechat" style="display:none;width:100%;text-align:center;text-decoration:none">微信扫码登录</a>
+    <button type="button" class="btn" id="btnGuest" style="width:100%" onclick="guestLogin()">免注册 · 30 秒只读体验工作台</button>
+  </div>
+
+  <div class="Foot">
+    <a href="/">← 返回首页</a>
+    <a href="/pricing">定价与方案</a>
+  </div>
+</div>
+
+<script>
+const LANG = window.__LANG__ || 'zh';
+const qs = new URLSearchParams(location.search);
+const nextPath = qs.get('next') || '';
+const inviteTok = qs.get('invite') || '';
+const refCode = qs.get('ref') || '';
+const oauthErr = qs.get('oauth_error') || '';
+
+if (LANG === 'en') {
+  document.title = 'Sign in · Beacon';
+  document.getElementById('title').textContent = 'Sign in to Beacon';
+  document.getElementById('subtitle').textContent = 'Phone OTP sign-in (auto-provisions workspace on first use) or local password';
+  document.getElementById('tabPhone').textContent = 'Phone OTP';
+  document.getElementById('tabPwd').textContent = 'Password';
+  document.getElementById('lblPhone').textContent = 'Phone (11 digits)';
+  document.getElementById('lblCode').textContent = '6-digit code';
+  document.getElementById('btnSendCode').textContent = 'Send code';
+  document.getElementById('btnVerify').textContent = 'Sign in / Sign up';
+  document.getElementById('lblName').textContent = 'Username';
+  document.getElementById('lblPwd').textContent = 'Password';
+  document.getElementById('btnPwdLogin').textContent = 'Sign in with password';
+  document.getElementById('btnGuest').textContent = 'Instant read-only demo workspace';
+}
+
+function showErr(msg) {
+  const el = document.getElementById('errBox');
+  if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+if (oauthErr) showErr(oauthErr);
+
+function switchTab(mode) {
+  showErr('');
+  document.getElementById('tabPhone').classList.toggle('active', mode === 'phone');
+  document.getElementById('tabPwd').classList.toggle('active', mode === 'pwd');
+  document.getElementById('panePhone').style.display = mode === 'phone' ? '' : 'none';
+  document.getElementById('panePwd').style.display = mode === 'pwd' ? '' : 'none';
+}
+
+async function initInfo() {
+  try {
+    const r = await fetch('/api/app/auth/info?invite=' + encodeURIComponent(inviteTok) + '&ref=' + encodeURIComponent(refCode), { credentials: 'include' });
+    const d = await r.json();
+    if (d.isPrivateMode && !d.setupInitialized) {
+      location.href = '/setup';
+      return;
+    }
+    if (d.isPrivateMode) {
+      switchTab('pwd');
+    }
+    if (d.wechatOpenEnabled) {
+      const wb = document.getElementById('wechatBtn');
+      wb.style.display = 'block';
+      if (nextPath) wb.href = '/api/auth/wechat?next=' + encodeURIComponent(nextPath);
+    }
+    if (d.invite) {
+      const b = document.getElementById('inviteBanner');
+      b.style.display = 'block';
+      b.textContent = '正在接受「' + d.invite.tenantName + '」的团队邀请（角色：' + d.invite.role + '）';
+      if (d.invite.phone) document.getElementById('phone').value = d.invite.phone;
+    }
+  } catch (_) {}
+}
+
+async function sendCode() {
+  showErr('');
+  const phone = document.getElementById('phone').value.trim();
+  const r = await fetch('/api/app/auth/request-code', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ phone })
+  });
+  const d = await r.json();
+  if (!d.ok) { showErr(d.error || '发送失败'); return; }
+  if (d.devHint) {
+    const db = document.getElementById('devBox');
+    db.textContent = '开发环境验证码：' + d.devHint;
+    db.style.display = 'block';
+    document.getElementById('code').value = d.devHint;
+  }
+}
+
+async function verifyPhone() {
+  showErr('');
+  const phone = document.getElementById('phone').value.trim();
+  const code = document.getElementById('code').value.trim();
+  const agreedToTerms = document.getElementById('agreed').checked;
+  const r = await fetch('/api/app/auth/verify-code', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ phone, code, inviteToken: inviteTok || undefined, referralCode: refCode || undefined, agreedToTerms, next: nextPath || undefined })
+  });
+  const d = await r.json();
+  if (!d.ok) { showErr(d.error || '登录失败'); return; }
+  location.href = d.redirectTo || nextPath || '/topics';
+}
+
+async function loginPassword() {
+  showErr('');
+  const name = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const r = await fetch('/api/app/auth/password', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ name, password, next: nextPath || undefined })
+  });
+  const d = await r.json();
+  if (!d.ok) { showErr(d.error || '登录失败'); return; }
+  location.href = d.redirectTo || nextPath || '/topics';
+}
+
+async function guestLogin() {
+  showErr('');
+  const r = await fetch('/api/app/auth/guest', { method: 'POST', credentials: 'include' });
+  const d = await r.json();
+  if (!d.ok) { showErr(d.error || '体验环境暂不可用'); return; }
+  location.href = d.redirectTo || '/topics';
+}
+
+initInfo();
+</script>
+</body>
+</html>

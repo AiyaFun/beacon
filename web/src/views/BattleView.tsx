@@ -1,0 +1,57 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useSession } from '@/lib/session';
+import { useI18n } from '@/lib/i18n';
+import { HubHeader } from '@/components/HubHeader';
+import { BattleReport } from '@/components/BattleReport';
+import { ShareCard } from '@/components/ShareCard';
+import { siteUrl } from '@/lib/brand';
+import { api } from '@/lib/api';
+
+export function BattleView() {
+  const { session } = useSession();
+  const { lang } = useI18n();
+  const isEn = lang === 'en';
+
+  const [report, setReport] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (session) {
+      api.get('/api/app/battle/overview')
+        .then((res) => {
+          if (res.ok) setReport(res);
+        })
+        .finally(() => setLoading(false));
+    }
+  }, [session]);
+
+  const accountName = session?.memberName || (isEn ? 'My Account' : '我的账号');
+
+  return (
+    <>
+      <HubHeader
+        title={isEn ? 'Weekly Battle' : '本周作战'}
+        badge="核心战报"
+        purpose={isEn ? 'Prioritize this week tasks with direct execution entries' : '把这周该做什么排成优先级，每条后面就是执行入口'}
+      />
+      {loading ? (
+        <p className="muted small" style={{ textAlign: 'center', padding: 32 }}>
+          {isEn ? 'Loading battle report...' : '正在加载作战报告…'}
+        </p>
+      ) : report ? (
+        <>
+          <BattleReport report={report} personaBlank={false} />
+          <ShareCard report={report} accountName={accountName} site={siteUrl()} lang={lang} />
+        </>
+      ) : (
+        <p className="muted small" style={{ textAlign: 'center', padding: 32 }}>
+          {isEn ? 'No battle report available.' : '暂无作战报告数据。'}
+        </p>
+      )}
+    </>
+  );
+}
+
+export default BattleView;

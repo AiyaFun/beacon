@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { Card } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { actSaveShellPolicy, actDetectCdp, actToggleLocalBrowser } from './shell-actions';
+import { goSettingsPost } from './go-api';
 
 /**
  * 本机命令执行的开关与白名单（只在整机版/私有化出现）。
@@ -125,7 +126,7 @@ export function LocalShellCard({
               onClick={() => {
                 const next = !cdp.trim();
                 setToggleMsg(null); setToggling(true);
-                void actToggleLocalBrowser(next).then((r) => {
+                void (async () => (await goSettingsPost<{ ok: boolean; url?: string; started?: boolean; error?: string }>('/api/app/settings/shell/toggle-browser', { on: next })) ?? await actToggleLocalBrowser(next))().then((r) => {
                   setToggling(false);
                   if (!r.ok) { setToggleMsg({ ok: false, text: r.error ?? (isEn ? 'Failed to launch' : '没开起来') }); return; }
                   if (next) {
@@ -165,7 +166,7 @@ export function LocalShellCard({
                   type="button" className="btn btn-sm" disabled={detecting}
                   onClick={() => {
                     setDetect(null); setDetecting(true);
-                    void actDetectCdp().then((r) => {
+                    void (async () => (await goSettingsPost<{ ok: boolean; url?: string; error?: string }>('/api/app/settings/shell/detect-cdp', {})) ?? await actDetectCdp())().then((r) => {
                       setDetecting(false);
                       if (r.ok && r.url) { setCdp(r.url.split('（')[0]); setDetect({ ok: true, text: isEn ? `Found: ${r.url}` : `找到了：${r.url}` }); }
                       else setDetect({ ok: false, text: r.error ?? (isEn ? 'Not found' : '没找到') });
@@ -215,7 +216,7 @@ export function LocalShellCard({
           onClick={() => {
             setMsg(null);
             start(async () => {
-              const r = await actSaveShellPolicy({ enabled: on, allow: list, root: dir, full, timeoutSec: secs, cdpUrl: cdp });
+              const r = (await goSettingsPost<{ ok: boolean; error?: string }>('/api/app/settings/shell/save', { enabled: on, allow: list, root: dir, full, timeoutSec: secs, cdpUrl: cdp })) ?? await actSaveShellPolicy({ enabled: on, allow: list, root: dir, full, timeoutSec: secs, cdpUrl: cdp });
               setMsg(r.ok ? (isEn ? 'Saved' : '已保存') : (r.error ?? (isEn ? 'Failed to save' : '保存失败')));
             });
           }}

@@ -21,6 +21,21 @@ export type ProcView = {
  * 【为什么把步骤摊开给人看】这是「上次是怎么做成的」，不是黑盒。用户得能判断
  * 这个技能还适不适用——只给个名字，他没法决定要不要按下去。
  */
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function ProcedureList({ items, readOnly }: { items: ProcView[]; readOnly: boolean }) {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -44,7 +59,7 @@ export function ProcedureList({ items, readOnly }: { items: ProcView[]; readOnly
   function remove(id: string) {
     setErr(null);
     start(async () => {
-      const r = await actDeleteProcedure(id);
+      const r = (await goApp('skills/procedures/delete', { id })) ?? (await actDeleteProcedure(id));
       if (!r.ok) setErr(r.error ?? (isEn ? 'Failed to delete' : '删不掉'));
       else router.refresh();
     });

@@ -10,6 +10,20 @@ const TEMPLATE = `platform,title,publishedAt,views,likes,comments,shares,collect
 douyin,My First Video,2025-03-15,12000,350,42,18,65,0.45
 xiaohongshu,Spring Outfit Ideas,2025-04-01,8500,620,85,12,230,`;
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function ImportPosts() {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -34,7 +48,7 @@ export function ImportPosts() {
     if (!csv.trim()) return;
     setResult(null);
     start(async () => {
-      const r = await actImportOwnPosts(csv);
+      const r = (await goApp('data/import', { csv })) ?? await actImportOwnPosts(csv);
       setResult(r);
       if (r.ok) setCsv('');
     });

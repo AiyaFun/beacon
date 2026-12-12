@@ -17,6 +17,31 @@ export const BOT_CHAT_TTL_MS = 60 * 60 * 1000; // 静默 1 小时 → 下次是�
 export const MAX_TURNS = 8; // 最近 4 轮问答
 export const MAX_TURN_CHARS = 800;
 
+// ── 待答槽（2026-09-20）：机器人反问了什么 ──────────────────────────────
+//
+// 【为什么要有】2026-09-20 真机截图：用户说「帮我采集小红书的数据」，机器人反问
+// 「这个工作区有 2 个账号……我不替你猜是哪个」；用户回「开口鸭」，机器人把这三个字
+// 当成一句全新的话，走意图识别收成了选题候选——**它不记得自己刚问过**。
+// 反问却不记下来，等于每次追问都必然答非所问。
+//
+// 三条口径：
+//   ① 只等一条。下一条入站消息进来就消费掉这个槽，答没答上都消费——
+//      不然十分钟后一句无关的话会被当成迟到的回答。
+//   ② 有 TTL。隔了半天的一句「开口鸭」是新话题，不是回答。
+//   ③ 存的是**原话**，答上来之后整句重跑一遍（见 router 的 replay），
+//      而不是给每条命令各写一份「续跑」逻辑——那才是漏的开始。
+export const PENDING_TTL_MS = 10 * 60 * 1000;
+/** 原话超过这个长度就不挂待答槽：重放一篇被截断的正文只会更糟，宁可只回问不续跑。 */
+export const PENDING_REPLAY_MAX = 1000;
+
+export type PendingAsk = {
+  kind: 'account';
+  /** 触发这次反问的原话，答上来后照它重跑 */
+  replay: string;
+  /** 当时列给用户的候选账号（答案按名字匹配，见 accounts.matchAccountAnswer） */
+  choices: { id: string; name: string }[];
+};
+
 // 会话定位键。缺 integrationId/chatId（如单测直接调 handleInbound）→ 无状态模式：
 // 照常回话，只是不记上下文，绝不因为存不下就报错。
 export type ChatKey = { workspaceId: string; integrationId?: string; chatId?: string };
@@ -28,9 +53,11 @@ export type ConversationState = {
   agentTemplateId: string | null;
   /** TTL 内的历史轮次（超时返回空数组） */
   turns: BotTurn[];
+  /** 机器人上一条消息反问了什么（TTL 内）；null = 没在等谁回答 */
+  pending: PendingAsk | null;
 };
 
-const EMPTY: ConversationState = { accountId: null, agentTemplateId: null, turns: [] };
+const EMPTY: ConversationState = { accountId: null, agentTemplateId: null, turns: [], pending: null };
 
 function keyOf(k: ChatKey): { integrationId: string; chatId: string } | null {
   if (!k.integrationId || !k.chatId) return null;
@@ -50,7 +77,7 @@ export async function loadConversation(k: ChatKey, now = Date.now()): Promise<Co
   const row = await prisma.botConversation
     .findUnique({ where: { integrationId_chatId: { integrationId: id.integrationId, chatId: id.chatId } } })
     .catch(() => null);
-  if (!row) return { accountId: null, agentTemplateId: null, turns: [] };
+  if (!row) return EMPTY;
 
   const fresh = now - row.turnsAt.getTime() < BOT_CHAT_TTL_MS;
   return {
@@ -59,7 +86,49 @@ export async function loadConversation(k: ChatKey, now = Date.now()): Promise<Co
     // 智能体选择同理：切过就一直是它，直到再切或「/智能体 默认」
     agentTemplateId: row.agentTemplateId,
     turns: fresh ? trimTurns(parseJson<BotTurn[]>(row.turns, [])) : [],
+    pending: readPending(row.pending, row.pendingAt, now),
   };
+}
+
+function readPending(raw: string | null, at: Date | null, now: number): PendingAsk | null {
+  if (!raw || !at || now - at.getTime() >= PENDING_TTL_MS) return null;
+  const p = parseJson<Partial<PendingAsk>>(raw, {});
+  if (p.kind !== 'account' || typeof p.replay !== 'string' || !Array.isArray(p.choices)) return null;
+  const choices = p.choices.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string');
+  return choices.length && p.replay ? { kind: 'account', replay: p.replay, choices } : null;
+}
+
+/**
+ * 记下「我刚问了什么」。存不下就返回 false——调用方据此**不许**在文案里承诺
+ * 「直接回我账号名」：承诺一件做不到的事比不提更糟（这个渠道可能根本没有会话标识）。
+ */
+export async function setPending(k: ChatKey, ask: PendingAsk, now = new Date()): Promise<boolean> {
+  const id = keyOf(k);
+  if (!id) return false;
+  if (!ask.replay || ask.replay.length > PENDING_REPLAY_MAX || ask.choices.length === 0) return false;
+  const data = { pending: toJson(ask), pendingAt: now };
+  try {
+    await prisma.botConversation.upsert({
+      where: { integrationId_chatId: { integrationId: id.integrationId, chatId: id.chatId } },
+      create: { workspaceId: k.workspaceId, integrationId: id.integrationId, chatId: id.chatId, ...data },
+      update: data,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 消费掉待答槽。每条入站消息都会调一次——只等一条回答，过期不候。 */
+export async function clearPending(k: ChatKey): Promise<void> {
+  const id = keyOf(k);
+  if (!id) return;
+  await prisma.botConversation
+    .updateMany({
+      where: { integrationId: id.integrationId, chatId: id.chatId },
+      data: { pending: null, pendingAt: null },
+    })
+    .catch(() => {});
 }
 
 // ── 会话画像（2026-09-02）：每条入站消息 touch 一次 ──
@@ -204,7 +273,8 @@ export async function resetConversation(k: ChatKey): Promise<void> {
   await prisma.botConversation
     .updateMany({
       where: { integrationId: id.integrationId, chatId: id.chatId },
-      data: { turns: '[]', turnsAt: new Date(0) },
+      // 待答槽一并清掉：「重开一轮」之后还接着上一轮的反问，那不叫重开
+      data: { turns: '[]', turnsAt: new Date(0), pending: null, pendingAt: null },
     })
     .catch(() => {});
 }

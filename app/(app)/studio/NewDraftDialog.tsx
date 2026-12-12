@@ -17,6 +17,21 @@ import { useI18n } from '@/lib/i18n';
 // 顺带一提，「粘一段我写的」这条路还是**风格样本**最自然的来源：
 // 用户粘进来的第一版被记成 human，之后所有生成都能照着他自己的语感写（见 loadExemplars）。
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function NewDraftDialog({ defaultPlatform }: { defaultPlatform?: string }) {
   const { lang } = useI18n();
   const [open, setOpen] = useState(false);
@@ -59,7 +74,7 @@ export function NewDraftDialog({ defaultPlatform }: { defaultPlatform?: string }
     setErr('');
     setNote('');
     start(async () => {
-      const r = await actCreateDraft({ mode, title, platform, text, deep: mode === 'idea' ? deep : undefined });
+      const r = (await goApp('studio/create-draft', { mode, title, platform, text, deep: mode === 'idea' ? deep : undefined })) ?? (await actCreateDraft({ mode, title, platform, text, deep: mode === 'idea' ? deep : undefined }));
       if (!r.ok) {
         setErr(r.error ?? (lang === 'en' ? 'Failed to create' : '创建失败'));
         return;

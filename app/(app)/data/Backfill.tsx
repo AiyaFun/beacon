@@ -8,6 +8,20 @@ import { parsePublishUrl } from '@/lib/publish/parse-url';
 import { actBackfill } from './actions';
 import { useI18n } from '@/lib/i18n';
 
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+  async function goApp(path: string, body: unknown): Promise<any> {
+    const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+    if (!base) return null;
+    try {
+      const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      if (res.status === 501) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
 export function Backfill() {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -37,7 +51,7 @@ export function Backfill() {
     }
     start(async () => {
       try {
-        const r = await actBackfill(platform, v, Number(likes) || 0, fromRecommend, {
+        const r = (await goApp('data/backfill', { platform, views: v, likes: Number(likes) || 0, fromRecommend, url: url.trim() || undefined, aigcConfirmed })) ?? await actBackfill(platform, v, Number(likes) || 0, fromRecommend, {
           url: url.trim() || undefined,
           aigcConfirmed,
         });

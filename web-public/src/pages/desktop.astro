@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import data from '../data/generated.json';
+import { breadcrumb } from '../lib/seo';
+import bodyHtml from '../data/pages/desktop.html?raw';
+const seo:any=(data.pageSeo as any)['/desktop'];
+---
+<Base title={seo.title} description={seo.description} path="/desktop" jsonLd={[breadcrumb('/desktop','桌面客户端下载')]}>
+<Fragment set:html={bodyHtml}></Fragment>
+<script>
+// 版本/下载/sha 以 /downloads 清单为唯一事实源（与 Next 同），发版只换清单不改本页。
+fetch('/downloads/desktop.manifest.json').then(r=>r.json()).then(m=>{
+  const b=(m.builds||[]).find((x:any)=>x.os==='mac');
+  document.querySelectorAll('a[href^="/downloads/beacon-desktop-"]').forEach(a=>{ if(b){a.setAttribute('href',b.file);} });
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const nodes:Node[]=[]; let n; while(n=walker.nextNode()) nodes.push(n);
+  for(const t of nodes){ if(t.textContent&&t.textContent.includes('1.2.21')) t.textContent=t.textContent.replaceAll('1.2.21',m.version); if(b&&t.textContent&&t.textContent.includes('5e740e06170dc37fcad8142e766ad3e91afdeb4f163a7398794fc7e1c4d94fff')) t.textContent=t.textContent.replace('5e740e06170dc37fcad8142e766ad3e91afdeb4f163a7398794fc7e1c4d94fff',b.sha256); if(b&&t.textContent&&t.textContent.includes('8.2 MB')) t.textContent=t.textContent.replace('8.2 MB',b.sizeMB+' MB'); }
+}).catch(()=>{});
+fetch('/downloads/appliance.manifest.json').then(r=>r.json()).then(m=>{
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  let n; while(n=walker.nextNode()){ if(n.textContent&&n.textContent.includes('1.3.85')) n.textContent=n.textContent.replaceAll('1.3.85',m.version); }
+}).catch(()=>{});
+</script>
+</Base>

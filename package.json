@@ -1,12 +1,27 @@
 {
   "name": "beacon",
-  "version": "1.3.83",
+  "version": "1.3.85",
   "private": true,
   "description": "烽火台 · 跨平台内容作战室 — 面向创作者/内容团队的多平台选题创作 SaaS",
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && npm run pack:ext && next build",
-    "start": "next start",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "deploy": "bash scripts/deploy.sh",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:preview": "npm --prefix web run preview",
+    "go:run": "cd backend-go && go run cmd/server/main.go",
+    "go:worker": "cd backend-go && go run cmd/worker/main.go",
+    "go:test": "cd backend-go && go test ./...",
+    "go:build": "cd backend-go && go build -mod=vendor ./cmd/server && go build -mod=vendor ./cmd/worker && go build -mod=vendor ./cmd/mcp && go build -mod=vendor ./cmd/connector && go build -mod=vendor ./cmd/publisher",
+    "start": "cd backend-go && go run cmd/server/main.go",
+    "worker": "cd backend-go && go run cmd/worker/main.go",
+    "connector": "cd backend-go && go run cmd/connector/main.go",
+    "publisher": "cd backend-go && go run cmd/publisher/main.go",
+    "mcp": "cd backend-go && go run cmd/mcp/main.go",
+    "connector:ts": "tsx connector.ts",
+    "publisher:ts": "tsx publisher.ts",
+    "mcp:ts": "tsx mcp-server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -23,10 +38,7 @@
     "pack:desktop": "tsx scripts/pack-desktop.ts",
     "pack:appliance": "tsx scripts/pack-appliance.ts",
     "db:reset": "rm -f prisma/dev.db && prisma db push --skip-generate && tsx prisma/seed.ts",
-    "setup": "prisma generate && prisma db push --skip-generate && tsx prisma/seed.ts",
-    "connector": "tsx connector.ts",
-    "publisher": "tsx publisher.ts",
-    "mcp": "tsx mcp-server.ts"
+    "setup": "prisma generate && prisma db push --skip-generate && tsx prisma/seed.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

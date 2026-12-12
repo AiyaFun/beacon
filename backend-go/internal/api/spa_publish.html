@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>发布中心 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border-top:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+</style></head><body><main>
+<h1>发布中心</h1><p class="sub">样板页（Go SPA）：计划/任务/记录走 Go 读面；「标记已填/已发布/跳过」走既有回执落库（只是记账，本身不向平台发送）。新建计划与接口直发（公众号草稿箱/微博）尚未迁到 Go 会话端点，本页不接。此页不接管 /publish 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+const SYNC={synced:'已回流数据','awaiting':'待回流', 'missing-url':'缺作品链接'};
+async function mark(taskId,status){
+  let url=null;
+  if(status==='published'){ url=prompt('贴上作品链接（可留空）：')||null; }
+  const r=await j('/api/app/publish/task-receipt',{method:'POST',body:JSON.stringify({taskId,status,url})});
+  if(!r.data.ok)alert(r.data.error||('失败 '+r.status)); load();
+}
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  const r=await j('/api/app/publish/overview'+location.search); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  const taskHtml=t=>'<div class="item"><b>'+esc(t.platformLabel)+'</b> <span class="badge">'+esc(t.statusLabel||t.status)+'</span><span class="badge">'+esc(t.channel)+'</span>'+(t.calibrated?'':'<span class="badge">脚本未真机校准</span>')+'<div class="small">'+esc(t.title)+'</div>'+(t.error?'<div class="small err">'+esc(t.error)+'</div>':'')+(t.publishedUrl?'<div class="small"><a href="'+esc(t.publishedUrl)+'" target="_blank" rel="noreferrer">作品链接</a></div>':'')+'<div style="margin-top:4px">'+(t.channel==='api'?'<button class="btn" data-api="'+esc(t.id)+'">接口直发</button> ':'')+'<button class="btn" data-m="filled" data-id="'+esc(t.id)+'">标已填好</button> <button class="btn" data-m="published" data-id="'+esc(t.id)+'">标已发布</button> <button class="btn" data-m="skipped" data-id="'+esc(t.id)+'">跳过</button></div><div class="small muted">标「已填好」≠已发布：插件/手动把内容填进后台后用它，发布与否由你在平台点。</div></div>';
+  let h='<div class="card"><b>新建发布计划</b><div style="margin:8px 0"><select id="np-draft">'+d.drafts.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'（'+esc(x.platform)+'）</option>').join('')+'</select></div><div>'+(d.caps&&d.caps.length?d.caps:['wechat','douyin','xiaohongshu','bilibili','shipinhao','weibo','zhihu','toutiao','baijiahao','kuaishou','x','youtube','tiktok'].map(k=>({key:k,label:k}))).map(c=>'<label class="badge" style="cursor:pointer"><input type="checkbox" class="np-plat" value="'+esc(c.key)+'"/> '+esc(c.label||c.key)+'</label>').join('')+'</div><label class="small" style="display:block;margin:8px 0"><input type="checkbox" id="np-aigc"/> 我确认本内容为 AI 生成/辅助生成，发布时按平台要求标注（AIGC 声明）</label><button class="btn" id="np-create">生成发布计划</button> <label class="small"><input type="checkbox" id="np-submitwx"/> 公众号一并提交群发（直发时才生效）</label><div id="np-out" class="small" style="margin-top:6px"></div></div>';
+  h+='<div class="card"><b>进行中的计划</b>'+(d.openPlans.length?d.openPlans.map(p=>'<div class="item"><b>'+esc(p.draftTitle)+'</b> <span class="muted small">'+esc(String(p.createdAt||'').slice(0,16).replace('T',' '))+'</span>'+p.tasks.map(taskHtml).join('')+'</div>').join(''):'<p class="muted">暂无进行中的计划。</p>')+'</div>';
+  h+='<div class="card"><b>可发布草稿</b>'+(d.drafts.length?d.drafts.map(x=>'<div class="item">'+esc(x.title)+' <span class="badge">'+esc(x.platform)+'</span></div>').join(''):'<p class="muted">暂无带版本的可发布草稿。</p>')+'</div>';
+  h+='<div class="card"><b>最近发布记录</b>'+(d.records.length?d.records.map(x=>'<div class="item">'+esc(x.title||'（未命名）')+' <span class="badge">'+esc(x.platform)+'</span><span class="badge">'+SYNC[x.syncState]+'</span></div>').join(''):'<p class="muted">暂无发布记录。</p>')+(d.missingLink>0?'<p class="small">💡 有 '+d.missingLink+' 条记录尚未关联作品链接，建议前往正式数据看板补上，播放、点赞数据才能自动回流。</p>':'')+'</div>';
+  h+='<div class="card"><b>公众号凭证</b><div class="small">'+(d.wechatCredential.configured?('状态：'+esc(d.wechatCredential.status)+(d.wechatCredential.lastError?' · '+esc(d.wechatCredential.lastError):'')):'还没配公众号凭证，接口直发这条路走不通。去接入与密钥 · 发布通道填 AppID / AppSecret。')+'</div><div class="small muted">本页只回状态，不回任何密钥。</div></div>';
+  h+='<div class="card"><b>平台通道能力矩阵</b><table><tr><th>平台</th><th>通道</th><th>需要你先做什么</th><th>为什么是这条</th></tr>'+d.capabilities.map(c=>'<tr><td><b>'+esc(c.platformLabel)+'</b></td><td>'+esc(c.channelLabel)+(c.calibrated?'':'<div class="muted">填充脚本未真机校准</div>')+'</td><td class="muted">'+esc(c.requires||'—')+'</td><td class="muted">'+esc(c.why)+'</td></tr>').join('')+'</table></div>';
+  h+='<div class="card"><b>已完成的计划</b>'+(d.donePlans.length?d.donePlans.map(p=>'<div class="item"><b>'+esc(p.draftTitle)+'</b> '+p.tasks.map(t=>'<span class="badge">'+esc(t.platformLabel)+' · '+esc(t.statusLabel||t.status)+'</span>').join('')+'</div>').join(''):'<p class="muted">暂无。</p>')+'</div>';
+  box.innerHTML=h;
+  box.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>mark(b.dataset.id,b.dataset.m));
+  const npo=document.getElementById('np-out');
+  const npc=document.getElementById('np-create');
+  if(npc) npc.onclick=async()=>{ const plats=[...document.querySelectorAll('.np-plat:checked')].map(x=>x.value); const r=await j('/api/app/publish/plans/create',{method:'POST',body:JSON.stringify({draftId:document.getElementById('np-draft').value,platforms:plats,aigcConfirmed:document.getElementById('np-aigc').checked})}); if(!r.data.ok){ npo.innerHTML='<span class="err">'+esc(r.data.error||'失败')+'</span>'; return; } const rr=await j('/api/app/publish/plans/read',{method:'POST',body:JSON.stringify({planId:r.data.planId})}); npo.innerHTML='<span class="ok">计划已建（'+((rr.data.plan&&rr.data.plan.tasks)||[]).length+' 条任务），已刷新列表。</span>'; load(); };
+  box.querySelectorAll('[data-api]').forEach(b=>b.onclick=async()=>{ const r=await j('/api/app/publish/api-run',{method:'POST',body:JSON.stringify({taskId:b.dataset.api,submitToPublish:(document.getElementById('np-submitwx')||{}).checked||false})}); alert(r.data.ok?(r.data.note||'已提交'):('直发未执行：'+(r.data.error||'失败'))); load(); });
+}
+load();
+</script></main></body></html>

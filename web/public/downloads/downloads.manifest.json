@@ -1,0 +1,10 @@
+{
+  "name": "烽火台采集助手",
+  "version": "1.2.21",
+  "zip": "/downloads/beacon-collector-1.2.21.zip",
+  "latest": "/downloads/beacon-collector-latest.zip",
+  "bytes": 1120700,
+  "sizeKB": 1094,
+  "sha256": "9dd98379022d06e0e7057db40e70f7aba3947a9ccd8f5712796b68739f167676",
+  "builtAtNote": "构建时间见文件 mtime（脚本不写死时间戳，保证可复现构建）"
+}

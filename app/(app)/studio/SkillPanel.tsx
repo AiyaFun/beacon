@@ -140,6 +140,21 @@ const RISK_LABEL: Record<string, { text: string; cls: string }> = {
 
 export type SkillMaterial = { id: string; type: string; content: string };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function SkillPanel({
   draftId,
   skills,
@@ -247,7 +262,7 @@ export function SkillPanel({
   function saveVersion(r: SkillOutput) {
     if (!draftId) return;
     start(async () => {
-      const res = await actSkillSaveVersion(draftId, r.output, r.skillName);
+      const res = (await goApp('studio/skill-version', { draftId, content: r.output, skillName: r.skillName })) ?? (await actSkillSaveVersion(draftId, r.output, r.skillName));
       if (res.ok) {
         setSaved(lang === 'en' ? `Saved as v${res.seq}` : `已存为第${res.seq}版`);
         router.refresh();
@@ -263,7 +278,7 @@ export function SkillPanel({
   function adoptAltTitle(title: string) {
     if (!draftId) return;
     start(async () => {
-      const r = await actAdoptTitle(draftId, title);
+      const r = (await goApp('studio/adopt-title', { draftId, title })) ?? (await actAdoptTitle(draftId, title));
       if (r.ok) {
         setSaved(lang === 'en' ? `Updated draft title to "${title}"` : `已把草稿标题改为「${title}」`);
         router.refresh();
@@ -276,7 +291,7 @@ export function SkillPanel({
   function saveAsSibling(r: SkillOutput) {
     if (!draftId || !lastSkill) return;
     start(async () => {
-      const res = await actSkillSaveAsSibling(draftId, r.output, r.skillName, lastSkill.platform);
+      const res = (await goApp('studio/save-as-sibling', { draftId, content: r.output, skillName: r.skillName, skillPlatform: lastSkill.platform })) ?? (await actSkillSaveAsSibling(draftId, r.output, r.skillName, lastSkill.platform));
       if (res.ok) {
         setSaved(
           lang === 'en'

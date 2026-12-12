@@ -1,0 +1,11 @@
+---
+import Base from '../layouts/Base.astro';
+import data from '../data/generated.json';
+import { breadcrumb } from '../lib/seo';
+import bodyHtml from '../data/pages/overview.html?raw';
+const seo:any=(data.pageSeo as any)['/overview'];
+---
+<Base title={seo.title} description={seo.description} path="/overview" jsonLd={[breadcrumb('/overview','产品总览')]}>
+<Fragment set:html={bodyHtml}></Fragment>
+
+</Base>

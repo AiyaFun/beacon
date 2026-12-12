@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>开场向导/技能 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin:0 4px 4px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.tab{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;margin-right:6px}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+details{margin:6px 0}pre{background:#1c1917;color:#e7e5e4;padding:10px;border-radius:8px;overflow:auto;font-size:11.5px;max-height:300px}
+.step{display:flex;gap:10px;margin:10px 0}.step .n{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;text-align:center;line-height:26px;flex:none}
+input{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;width:100%}
+.hubhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.row-between{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.surface{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.support-grid{display:grid;grid-template-columns:1fr 280px;gap:12px}@media(max-width:820px){.support-grid{grid-template-columns:1fr}}
+.grid-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.skill-search{display:flex;align-items:center;gap:8px;margin-bottom:12px}.skill-search input{flex:1}
+.skill-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;background:#fff}
+.skill-item-icon{font-size:18px}
+.skill-history{display:flex;gap:8px;align-items:center;text-decoration:none;color:inherit;margin-top:10px}
+button.primary,.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border-top:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+select{padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+</style></head><body><main>
+<h1 id="ttl">十分钟开场</h1><p class="sub">样板页（Go SPA）：开场读面已迁（向导动作见未迁说明）；技能页接既有安装/卸载端点，执行走既有 Go 口径。此页不接管正式流量。</p>
+<div style="margin:10px 0"><button class="tab" data-v="onboarding">🚀 开场向导</button><button class="tab" data-v="skills">🧩 技能 · 连接器</button></div>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+let VIEW=location.pathname.includes('/skills')?'skills':'onboarding';
+document.querySelectorAll('.tab').forEach(b=>{ if(b.dataset.v===VIEW)b.classList.add('on'); b.onclick=()=>{ location.href='/app-spa/'+b.dataset.v; }; });
+document.getElementById('ttl').textContent=VIEW==='skills'?'技能 · 连接器':'十分钟开场';
+if(VIEW==='skills'){ document.title='技能 · 连接器'; const subEl=document.querySelector('.sub'); subEl.textContent=''; subEl.style.display='none'; document.querySelectorAll('.tab').forEach(b=>{ if(b.dataset.v)b.style.display='none'; }); document.getElementById('ttl').style.display='none'; }
+async function post(path,body){ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(!r.data.ok)alert(r.data.error||('失败 '+r.status)); await load(); }
+async function load(){
+  const me=await j('/api/app/me'); if(me.status===401){ if(VIEW==='skills'){ location.href='/login'; return; } box.innerHTML='<div class="card">未登录。请先在正式站登录，再打开本样板页。</div>'; return; }
+  if(VIEW==='skills')return loadSkills(); return loadOnb();
+}
+async function loadOnb(){
+  const r=await j('/api/app/onboarding/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  if(d.demo){ box.innerHTML='<div class="card"><b>演示模式</b><p>向导要往你自己的工作区里写东西。注册后再跑。</p></div>'; return; }
+  const post=async(path,body)=>{ const rr=await j(path,{method:'POST',body:JSON.stringify(body)}); return rr; };
+  let h='<div class="card"><b>第 1 步 · 账号与赛道</b><div style="margin:8px 0"><label class="small muted">你的赛道（2–20 字）</label><input id="ob-niche" value="'+esc(d.initial.niche)+'"/></div><div style="margin:8px 0"><label class="small muted">主战平台（最多 '+d.maxPlatforms+' 个）</label><div>'+d.platforms.map(p=>'<label class="badge" style="cursor:pointer"><input type="checkbox" class="ob-plat" value="'+esc(p.id)+'" '+((d.initial.platforms||[]).includes(p.id)?'checked':'')+'/> '+esc(p.name)+'</label>').join('')+'</div></div><div style="margin:8px 0"><label class="small muted">一句话介绍你的账号</label><input id="ob-sentence" value="'+esc(d.initial.identity)+'" placeholder="可空，没说就用赛道生成中性表述并标待完善"/></div><div style="margin:8px 0"><label class="small muted">你的主页链接</label><input id="ob-url" value="" placeholder="douyin.com/user/… 等，短链认不出"/></div><button class="btn" id="ob-profile">保存并继续</button> <span class="small muted">热门预设:'+d.presetNiches.map(esc).join(' / ')+'</span><div id="ob-pnote" class="small" style="margin-top:6px"></div></div>';
+  h+='<div class="card"><b>第 2 步 · 对标同行</b><div style="margin:8px 0"><button class="btn" id="ob-suggest">按赛道找库内同行</button></div><div id="ob-sug"></div><div style="margin:8px 0"><label class="small muted">手动添加主页链接（一行一个）</label><textarea id="ob-urls" rows="3" style="width:100%"></textarea></div><button class="btn" id="ob-sub">订阅同行</button><div id="ob-cnote" class="small" style="margin-top:6px"></div></div>';
+  h+='<div class="card"><b>第 3 步 · 全擎开跑</b><div style="margin:8px 0"><button class="btn" id="ob-gen">当场出第一份推荐</button> <button class="btn" id="ob-ready">看八源就绪度</button></div><div id="ob-rnote" class="small" style="margin-top:6px"></div><div id="ob-sources"></div></div>';
+  h+='<div class="card"><b>主页采集派发（只入队不真采）</b><div class="small muted">把「回填我的主页/创作者后台」排进浏览器任务队列：没装执行器会当场拒绝（不排空活）、同活在队里不重复派。真正采集等插件/桌面执行器领走后才发生。</div><div style="margin:8px 0"><select id="ob-cp">'+d.platforms.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select> <button class="btn" id="ob-collect">派一发回填</button> <span class="small" id="ob-collect-out"></span></div></div>';
+  if(d.unmigrated&&d.unmigrated.length){ h+='<div class="card small muted">未迁：'+d.unmigrated.map(esc).join('；')+'。</div>'; }
+  box.innerHTML=h;
+  document.getElementById('ob-collect').onclick=async()=>{ const out=document.getElementById('ob-collect-out'); out.textContent='派发中…'; const rr=await post('/api/app/onboarding/collect-self',{platform:document.getElementById('ob-cp').value}); const dd=rr.data; out.innerHTML=dd.ok?('<span class="ok">已排队（任务 '+esc(dd.taskId)+' · '+esc(dd.kind)+'）</span> '+esc(dd.note||'')):'<span class="err">'+esc(dd.error||'失败')+'</span>'; };
+  document.getElementById('ob-profile').onclick=async()=>{
+    const plats=[...document.querySelectorAll('.ob-plat:checked')].map(x=>x.value);
+    const rr=await post('/api/app/onboarding/profile',{niche:document.getElementById('ob-niche').value,platforms:plats,sentence:document.getElementById('ob-sentence').value,profileUrl:document.getElementById('ob-url').value});
+    const dd=rr.data; const el=document.getElementById('ob-pnote');
+    el.innerHTML=dd.ok?('<span class="ok">已保存人设 v 口径同正式页。</span> '+(dd.profile?esc(dd.profile.note):'')):'<span class="err">'+esc(dd.error||'失败')+'</span>';
+  };
+  document.getElementById('ob-suggest').onclick=async()=>{
+    const rr=await post('/api/app/onboarding/suggest',{niche:document.getElementById('ob-niche').value});
+    const dd=rr.data; const el=document.getElementById('ob-sug');
+    el.innerHTML=(dd.items&&dd.items.length)?dd.items.map(c=>'<div class="item"><label><input type="checkbox" class="ob-pick" value="'+esc(c.id)+'"/> <b>'+esc(c.name)+'</b> <span class="badge">'+esc(c.platform)+'</span><span class="small muted"> @'+esc(c.handle)+' · 库里 '+c.posts+' 条作品提到这个赛道</span></label></div>').join(''):'<p class="muted small">库里暂时还没有这个赛道的同行作品——直接在下方贴 1–3 个你常看的创作者链接即可。</p>';
+  };
+  document.getElementById('ob-sub').onclick=async()=>{
+    const urls=document.getElementById('ob-urls').value.split(/\n/).map(x=>x.trim()).filter(Boolean);
+    const ids=[...document.querySelectorAll('.ob-pick:checked')].map(x=>x.value);
+    const rr=await post('/api/app/onboarding/competitors',{urls,competitorIds:ids});
+    const dd=rr.data; const el=document.getElementById('ob-cnote');
+    el.innerHTML=dd.ok?('已订阅 '+dd.subscribed+' 个。'+(dd.results||[]).map(x=>'<div class="'+(x.ok?'ok':'err')+'">'+esc(x.url)+'：'+esc(x.note)+'</div>').join('')):'<span class="err">'+esc(dd.error||'失败')+'</span>';
+  };
+  document.getElementById('ob-gen').onclick=async()=>{
+    const rr=await post('/api/app/onboarding/generate',{});
+    document.getElementById('ob-rnote').innerHTML='<span class="err">'+esc(rr.data.error||'不可用')+'</span>';
+  };
+  document.getElementById('ob-ready').onclick=async()=>{
+    const rr=await post('/api/app/onboarding/readiness',{});
+    const dd=rr.data; const el=document.getElementById('ob-sources');
+    if(!dd.ok){ el.innerHTML='<span class="err">'+esc(dd.error||'失败')+'</span>'; return; }
+    el.innerHTML='<div style="margin:8px 0"><b>八源就绪 '+dd.active+'/'+dd.total+'</b>'+(dd.cold?'（冷启动：沉默源偏多）':'')+'</div>'+dd.sources.map(s=>'<div class="item"><span class="badge">'+(s.state==='active'?'已点亮':'待解锁')+'</span><b>'+esc(s.name)+'</b><div class="small muted">'+esc(s.reason)+(s.action?' → <a href="'+esc(s.action.href)+'">'+esc(s.action.text)+'</a>':'')+'</div></div>').join('')+(dd.material?'<div class="item"><span class="badge">待解锁</span><b>'+esc(dd.material.name)+'</b><div class="small muted">'+esc(dd.material.reason)+'</div></div>':'');
+  };
+}
+// ── 技能页复刻（对位 TS app/(app)/skills/page.tsx + SkillCenter/ProcedureList/RecipeList/AiToolList/Market）──
+const PLAT_ZH={generic:'通用（不限平台）',wechat:'公众号',xiaohongshu:'小红书',douyin:'抖音',shipinhao:'视频号',zhihu:'知乎',bilibili:'B站',x:'X',youtube:'YouTube',tiktok:'TikTok'};
+const CAT_ZH={format:'排版成品',generate:'生成脚本',check:'检查',visual:'封面配图'};
+const OUT_SUM={markdown:'长文',html:'富文本',text:'文案',image:'图片'};
+const OUT_KIND={markdown:'Markdown（适合长文平台）',html:'HTML（粘贴进富文本编辑器）',text:'纯文本（直接复制发布）'};
+let SK={skills:[],procedures:[],recipes:[],aiTools:[],canManage:false,edition:{}},SKQ='',SKCAT='all',SKBUSY='',SKERR='',SKCREATING=false,SKEXPORT=null,SKMARKET=null;
+function platName(k){return PLAT_ZH[k]||k||'';}
+function catLabel(c){return CAT_ZH[c]||c||'';}
+function skillIcon(s){ if(s.outputKind==='image'||s.category==='visual')return '🖼'; if(s.category==='generate')return '🎬'; if(s.category==='check')return '🛡'; return '📄'; }
+function hubHead(active,hint,action){
+  const tabs=[['skill','技能','/app-spa/skills'],['agent','智能体与定时任务','/workflows'],['ability','能力','/app-spa/skills?view=abilities']].filter(t=>t[0]!=='ability'||active==='ability');
+  return '<div class="hubhead"><div><h1 style="font-size:20px;margin:0">技能 · 连接器</h1><p class="sub" style="margin:2px 0 0">'+esc(hint)+'</p></div><div class="row">'+tabs.map(t=>'<a class="tab'+(t[0]===active?' on':'')+'" href="'+t[2]+'">'+t[1]+'</a>').join('')+(action||'')+'</div></div>';
+}
+async function loadSkills(){
+  const view=new URLSearchParams(location.search).get('view');
+  if(view==='abilities')return loadAbilities();
+  const r=await j('/api/app/skills/overview'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  SK=d;
+  let h=hubHead('skill','一次生成：把一篇正文变成某个平台的成品 · 装上后创作工坊一键用，AI 助手也会自己挑着用','<a class="btn" href="/app-spa/skills?view=abilities">管理连接器</a>');
+  if(!d.canManage)h+='<div class="small muted" style="margin-bottom:12px">你是只读成员：可以浏览技能，但安装/卸载/创建需要编辑及以上权限。</div>';
+  h+='<div id="sk-center"></div><div id="sk-market"></div>';
+  h+='<details class="card" style="padding:12px 16px"><summary style="cursor:pointer;font-weight:600;font-size:13px">🧩 进阶能力扩展（做法技能、采集配方与自写工具）</summary><div style="margin-top:16px">';
+  const st=d.stats;
+  h+='<div class="grid-stats">'+[['可用技能',st.total,'内置 + 本团队自定义'],['已安装',st.installed,'创作工坊里可直接用'],['自定义技能',st.custom,'你自己教 AI 的活'],['内置技能',st.builtin,'平台维护，持续更新']].map(x=>'<div class="stat"><div class="small muted">'+x[0]+'</div><b style="font-size:20px">'+x[1]+'</b><div class="small muted">'+x[2]+'</div></div>').join('')+'</div>';
+  h+=procHTML(d)+recipeHTML(d)+aiToolHTML(d);
+  h+='</div></details>';
+  box.innerHTML=h;
+  renderSkillCenter();
+  // 市场：目录有条目才渲染（对位 page.tsx 服务端先探）
+  j('/api/app/skills/market/fetch',{method:'POST',body:JSON.stringify({})}).then(rr=>{
+    const items=(rr.data&&rr.data.items)||[];
+    if(rr.data&&rr.data.ok&&items.length){ SKMARKET=items; renderMarket(); }
+  }).catch(()=>{});
+  bindAdvanced();
+}
+function filteredSkills(){
+  return SK.skills.filter(s=>{
+    if(SKCAT!=='all'&&s.category!==SKCAT)return false;
+    if(!SKQ.trim())return true;
+    const q=SKQ.trim().toLowerCase();
+    return [s.name,s.description,s.platform,s.category,platName(s.platform),catLabel(s.category),OUT_SUM[s.outputKind]||''].join(' ').toLowerCase().includes(q);
+  });
+}
+function renderSkillCenter(){
+  const el=document.getElementById('sk-center'); if(!el)return;
+  const d=SK, ro=!d.canManage;
+  const counts={all:d.skills.length}; ['generate','format','visual','check'].forEach(c=>counts[c]=d.skills.filter(s=>s.category===c).length);
+  const list=filteredSkills();
+  let h='';
+  if(SKERR)h+='<div class="small err" style="margin-bottom:8px">'+esc(SKERR)+'</div>';
+  h+='<div class="skill-search"><span>🔍</span><input id="sk-q" type="search" placeholder="搜索技能、平台或任务" value="'+esc(SKQ)+'"/>'+(SKQ?'<button class="btn" id="sk-qx">✕</button>':'')+'<span class="small muted" id="sk-count">'+list.length+' 项技能</span></div>';
+  h+='<div class="support-grid"><section class="surface"><div class="row-between"><div><h2 style="margin:0;font-size:16px">可用技能</h2><p class="small muted" style="margin:2px 0">按创作需求选择，装好后在工坊直接使用。</p></div><span class="badge">✓ '+d.skills.filter(s=>s.installed).length+' 已安装</span></div>';
+  h+='<div class="row" style="margin:8px 0">'+(['all','generate','format','visual','check'].filter(c=>c==='all'||counts[c]>0).map(c=>'<button class="tab'+(SKCAT===c?' on':'')+'" data-cat="'+c+'">'+(c==='all'?'全部':catLabel(c))+' <span>'+counts[c]+'</span></button>').join(''))+'</div>';
+  if(!list.length)h+='<div class="small muted" style="padding:24px 0;text-align:center">没有找到匹配的技能</div>';
+  h+=list.map(s=>{
+    let act='';
+    if(!ro){
+      if(s.installed){
+        act='<span class="badge">✓ '+(s.slug==='ai-cover'?'可直接用':'已安装')+'</span> <button class="btn" data-un="'+esc(s.id)+'" '+(SKBUSY===s.id?'disabled':'')+'>'+(SKBUSY===s.id?'…':'卸载')+'</button>';
+      }else{
+        act='<button class="btn primary" data-in="'+esc(s.id)+'" '+(SKBUSY===s.id?'disabled':'')+'>'+(SKBUSY===s.id?'处理中…':'安装')+'</button>';
+      }
+      if(!s.isBuiltin)act+=' <button class="btn" data-exp="'+esc(s.id)+'">导出</button>';
+    }
+    return '<div class="skill-item"><div class="skill-item-icon">'+skillIcon(s)+'</div><div style="flex:1;min-width:0"><strong>'+esc(s.name)+'</strong>'+(s.description?'<div class="small muted">'+esc(s.description)+'</div>':'')+'<div class="small muted">'+esc(platName(s.platform))+(s.outputKind?' · '+esc(OUT_SUM[s.outputKind]||s.outputKind):'')+(!s.isBuiltin?' · 自定义':'')+'</div></div><div>'+act+'</div></div>';
+  }).join('');
+  h+='</section><aside><div class="surface"><span>✒️</span><h2 style="font-size:16px;margin:6px 0">把草稿变成成品</h2><p class="small muted">每个技能处理一件具体的创作工作。</p><ol class="small" style="line-height:2"><li>选择需要的技能并安装</li><li>在创作工坊打开一篇草稿</li><li>运行技能，查看生成结果</li></ol><a href="/studio" class="btn primary">打开创作工坊 →</a></div><a href="/runs" class="surface skill-history"><span>🕐</span><span><strong>查看运行记录</strong><br/><span class="small muted">追踪执行进度与结果</span></span><span>→</span></a></aside></div>';
+  if(SKEXPORT){
+    h+='<div class="card"><div class="row-between"><b class="small">「'+esc(SKEXPORT.name)+'」的技能包（beaconPack）</b><button class="btn" id="sk-exp-close">关掉</button></div><textarea readonly rows="8" style="width:100%;font-size:12px" id="sk-exp-text">'+esc(SKEXPORT.json)+'</textarea><p class="small muted">全选复制发给别人，对方在「从链接导入」旁边粘贴即可装上。</p></div>';
+  }
+  if(!ro){
+    h+='<div class="card"><div class="row-between"><b class="small">从网址一键导入技能</b><span class="small muted">支持 GitHub 技能定义链接 · 或任意内容作品链接（AI 解析生成）</span></div><div class="row" style="margin-top:8px"><input id="sk-imp-url" placeholder="粘贴网址，如 https://raw.githubusercontent.com/.../skill.json 或一篇公众号/小红书文章链接" style="flex:1;min-width:220px"/><button class="btn primary" id="sk-imp-go">解析并导入</button><button class="btn primary" id="sk-create-open">创建自定义技能</button></div><div class="small muted" id="sk-imp-msg" style="margin-top:6px"></div><div class="small muted" style="margin-top:6px;line-height:1.6">自动识别链接类型：是技能定义（JSON / 带 frontmatter 的 SKILL.md）就直接解析导入；是内容作品就抓取正文、用 AI 提炼它的风格与排版生成一个可复用技能。导入后自动安装到创作工坊。</div></div>';
+    if(SKCREATING){
+      h+='<div class="card"><div class="row-between"><b class="small">创建自定义技能</b><span class="small muted">技能就是一段「教 AI 怎么干活」的话，写清楚要求就行</span></div>'
+      +'<div class="row" style="gap:8px;margin-top:8px"><label class="small">图标<input id="sk-f-emoji" value="✨" style="width:70px"/></label><label class="small" style="flex:1">技能名称<input id="sk-f-name" placeholder="如：我的置顶评论生成器"/></label>'
+      +'<label class="small">目标平台<select id="sk-f-platform">'+Object.keys(PLAT_ZH).map(k=>'<option value="'+k+'">'+PLAT_ZH[k]+'</option>').join('')+'</select></label>'
+      +'<label class="small">出来的是什么<select id="sk-f-kind"><option value="text">'+OUT_KIND.text+'</option><option value="markdown">'+OUT_KIND.markdown+'</option><option value="html">'+OUT_KIND.html+'</option></select></label></div>'
+      +'<div style="margin-top:8px"><label class="small">一句话描述</label><input id="sk-f-desc" placeholder="这个技能是干什么的，给谁用"/></div>'
+      +'<div style="margin-top:8px"><label class="small">提示词模板</label><textarea id="sk-f-tpl" rows="7" style="width:100%" placeholder="写清楚你想让 AI 怎么加工内容。可用占位符：{{content}} = 你的正文（必须包含） {{title}} = 标题 {{persona}} = 账号人设摘要 {{context}} = 账号完整上下文 {{brief}} = 本次运行的参数"></textarea><div class="small muted" style="margin-top:4px">运行时 {{content}} 会被替换成你的正文，{{title}} 是标题，{{persona}} 是账号人设摘要，{{context}} 是你的文风样本/口头禅/素材/记忆，{{brief}} 是本次的篇幅语气要求。</div></div>'
+      +'<div class="row" style="margin-top:8px"><button class="btn primary" id="sk-f-go">创建并安装</button><button class="btn" id="sk-f-cancel">取消</button></div></div>';
+    }
+  }
+  el.innerHTML=h;
+  const q=document.getElementById('sk-q');
+  q.addEventListener('input',()=>{ SKQ=q.value; const list2=filteredSkills(); document.getElementById('sk-count').textContent=list2.length+' 项技能'; renderSkillListOnly(); });
+  const qx=document.getElementById('sk-qx'); if(qx)qx.onclick=()=>{ SKQ=''; renderSkillCenter(); };
+  el.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ SKCAT=b.dataset.cat; renderSkillCenter(); });
+  bindSkillActions(el);
+}
+function renderSkillListOnly(){ renderSkillCenter(); const q=document.getElementById('sk-q'); q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
+function bindSkillActions(el){
+  const ro=!SK.canManage; if(ro)return;
+  el.querySelectorAll('[data-in]').forEach(b=>b.onclick=async()=>{ SKBUSY=b.dataset.in; renderSkillCenter(); const r=await j('/api/app/skills/install',{method:'POST',body:JSON.stringify({skillId:b.dataset.in})}); SKBUSY=''; if(!r.data.ok)SKERR=r.data.error||'操作失败，请重试'; else SKERR=''; if(r.data.ok){ const rr=await j('/api/app/skills/overview'); if(rr.data.ok)SK=rr.data; } renderSkillCenter(); renderAdvancedOnly(); });
+  el.querySelectorAll('[data-un]').forEach(b=>b.onclick=async()=>{ SKBUSY=b.dataset.un; renderSkillCenter(); const r=await j('/api/app/skills/uninstall',{method:'POST',body:JSON.stringify({skillId:b.dataset.un})}); SKBUSY=''; if(!r.data.ok)SKERR=r.data.error||'操作失败，请重试'; else SKERR=''; if(r.data.ok){ const rr=await j('/api/app/skills/overview'); if(rr.data.ok)SK=rr.data; } renderSkillCenter(); renderAdvancedOnly(); });
+  el.querySelectorAll('[data-exp]').forEach(b=>b.onclick=async()=>{ const s=SK.skills.find(x=>x.id===b.dataset.exp); const r=await j('/api/app/skills/export',{method:'POST',body:JSON.stringify({skillId:b.dataset.exp})}); if(r.data.ok&&r.data.json){ SKEXPORT={name:s?s.name:'',json:r.data.json}; } else { SKERR=r.data.error||'导出失败'; } renderSkillCenter(); });
+  const ec=document.getElementById('sk-exp-close'); if(ec)ec.onclick=()=>{ SKEXPORT=null; renderSkillCenter(); };
+  const ig=document.getElementById('sk-imp-go'); if(ig)ig.onclick=async()=>{ const u=document.getElementById('sk-imp-url').value.trim(); if(!u)return; const msg=document.getElementById('sk-imp-msg'); ig.disabled=true; ig.textContent='导入中…'; const r=await j('/api/app/skills/import-url',{method:'POST',body:JSON.stringify({url:u})}); ig.disabled=false; ig.textContent='解析并导入'; if(r.data.ok){ msg.innerHTML='<span style="color:green">已导入并安装「'+esc(r.data.name||'')+'」</span>'; const rr=await j('/api/app/skills/overview'); if(rr.data.ok)SK=rr.data; renderSkillCenter(); renderAdvancedOnly(); } else { msg.innerHTML='<span class="err">'+esc(r.data.error||'导入失败')+'</span>'; } };
+  const co=document.getElementById('sk-create-open'); if(co)co.onclick=()=>{ SKCREATING=true; renderSkillCenter(); };
+  const fc=document.getElementById('sk-f-cancel'); if(fc)fc.onclick=()=>{ SKCREATING=false; SKERR=''; renderSkillCenter(); };
+  const fg=document.getElementById('sk-f-go'); if(fg)fg.onclick=async()=>{ const body={emoji:document.getElementById('sk-f-emoji').value,name:document.getElementById('sk-f-name').value,platform:document.getElementById('sk-f-platform').value,outputKind:document.getElementById('sk-f-kind').value,description:document.getElementById('sk-f-desc').value,promptTemplate:document.getElementById('sk-f-tpl').value}; if(!body.name.trim()||!body.promptTemplate.trim())return; fg.disabled=true; fg.textContent='创建中…'; const r=await j('/api/app/skills/create',{method:'POST',body:JSON.stringify(body)}); if(r.data.ok){ SKCREATING=false; SKERR=''; const rr=await j('/api/app/skills/overview'); if(rr.data.ok)SK=rr.data; renderSkillCenter(); renderAdvancedOnly(); } else { SKERR=r.data.error||'操作失败，请重试'; renderSkillCenter(); } };
+}
+function renderMarket(){
+  const el=document.getElementById('sk-market'); if(!el||!SKMARKET)return;
+  el.innerHTML='<div class="card"><div class="row-between"><div><b>技能市场</b><div class="small muted">现成的技能与智能体，装上就能用。都是提示词模板与步骤配置，不含可执行代码</div></div><button class="btn" id="sk-mk-refresh">刷新</button></div>'+SKMARKET.map(e=>'<div class="item"><b>'+esc(e.name||e.id||'')+'</b> <span class="badge">'+esc(e.kind||'技能')+'</span>'+(e.version?'<span class="badge">v'+esc(e.version)+'</span>':'')+(e.author?'<span class="small muted"> · 来源：'+esc(e.author)+'</span>':'')+'<div class="small muted">'+esc(e.description||'')+'</div>'+(e.slug?'<button class="btn" data-mki="'+esc(e.slug)+'">安装</button>':'')+'</div>').join('')+'</div>';
+  el.querySelectorAll('[data-mki]').forEach(b=>b.onclick=async()=>{ const rr=await j('/api/app/skills/market/install',{method:'POST',body:JSON.stringify({slug:b.dataset.mki})}); if(!rr.data.ok)alert(rr.data.error||'装不上'); else loadSkills(); });
+  document.getElementById('sk-mk-refresh').onclick=()=>loadSkills();
+}
+function procHTML(d){
+  if(!d.procedures.length)return '<div class="card"><b>做法技能</b><p class="small muted">把跑通过的一次任务存下来，下次一键重跑</p><p class="small muted" style="line-height:1.9">还没有。派一次 AI 执行、跑完之后，在执行结果下方点<b>「把这次的做法存成技能」</b>就会出现在这里。它记的是<b>上次实际用过哪些工具</b>，不是模型编的步骤。</p></div>';
+  return '<div class="card"><b>做法技能</b><p class="small muted">'+d.procedures.length+' 个 · 记的是上次实际走通的步骤</p>'+d.procedures.map(p=>'<div class="item"><div class="row-between"><div><b class="small">'+esc(p.name)+'</b>'+(p.usedCount?'<span class="badge">用过 '+p.usedCount+' 次</span>':'')+'<p class="small muted" style="margin:4px 0 0">'+esc(p.description)+'</p></div>'+(d.canManage?'<div><button class="btn primary" data-prun="'+esc(p.id)+'">用一次</button> <button class="btn" data-pdel="'+esc(p.id)+'">删除</button></div>':'')+'</div>'+(p.steps&&p.steps.length?'<p class="small muted" style="margin:8px 0 0">步骤：'+p.steps.map(s=>esc(s.tool)).join(' → ')+'</p>':'')+'</div>').join('')+'</div>';
+}
+function recipeHTML(d){
+  const canRun=d.edition&&d.edition.localBrowser;
+  if(!d.recipes.length)return '<div class="card"><b>采集配方</b><p class="small muted">还没有配方。</p></div>';
+  return '<div class="card"><b>采集配方</b><p class="small muted">'+d.recipes.length+' 个 · 抓不到时会自己重学</p>'+d.recipes.map(rc=>'<div class="item"><div class="row-between"><div><b class="small">'+esc(rc.name)+'</b> <span class="badge">'+esc(rc.status==='active'?'能用':rc.status)+'</span>'+(rc.version>1?'<span class="badge">学过 '+(rc.version-1)+' 次</span>':'')+'<p class="small muted" style="margin:4px 0 0">抓 '+(rc.fields||[]).map(esc).join('、')+'</p>'+(rc.last?'<p class="small" style="margin:4px 0 0">最近抓到：'+rc.last.rowCount+' 行'+(rc.last.want>rc.last.got?' · 少了 '+(rc.last.want-rc.last.got)+' 个字段':'')+(rc.last.pairs&&rc.last.pairs.length?'<br/>'+rc.last.pairs.map(pr=>esc(pr[0])+'：'+esc(pr[1])).join('<br/>'):'')+'</p>':'<p class="small muted" style="margin:4px 0 0">还没存下过数据。</p>')+(!canRun?'<p class="small muted">（本机浏览器驱动只在整机版可用；云端版可以用采集助手插件那条路。）</p>':'')+'</div>'+(d.canManage?'<div>'+(canRun?'<button class="btn" data-rrun="'+esc(rc.id)+'">跑一次</button> ':'')+'<button class="btn" data-rdel="'+esc(rc.id)+'">删除</button></div>':'')+'</div></div>').join('')+'</div>';
+}
+function aiToolHTML(d){
+  const supported=d.edition&&d.edition.aiAuthoredTools;
+  const stTxt=t=>t.status==='enabled'||t.status==='approved'?'已启用':(t.status==='draft'?'草稿 · 待审核':'已停用');
+  let h='<div class="card"><b>AI 自写的工具</b>';
+  if(!supported)h+='<p class="small muted">当前版本（云端版）不支持 AI 自写工具的启用与执行：这类工具只在整机版/私有化版开放（沙箱不是安全边界）。下面是已存的工具清单，只读。</p>';
+  if(!d.aiTools.length)h+='<p class="small muted">还没有 AI 自写的工具。</p>';
+  h+=d.aiTools.map(t=>'<div class="item"><div class="row-between"><div><b class="small">'+esc(t.label||t.name)+'</b> <span class="badge">'+stTxt(t)+'</span>'+(t.write?'<span class="badge">会改数据</span>':'')+(t.costly?'<span class="badge">会花钱</span>':'')+(t.contract?'<span class="badge">合约</span>':'')+'<p class="small muted" style="margin:4px 0 0">'+esc(t.description)+' · 用过 '+t.usedCount+' 次</p>'+(t.uses&&t.uses.length?'<p class="small muted" style="margin:2px 0 0">会调用：'+t.uses.map(esc).join('、')+'</p>':'')+(t.lastError?'<p class="small err" style="margin:2px 0 0">失败：'+esc(t.lastError)+'</p>':'')+'</div>'+(d.canManage?'<div>'+(supported&&t.status!=='enabled'&&t.status!=='approved'?'<button class="btn" data-tst="'+esc(t.id)+'" data-v="enabled">启用</button> ':'')+(supported&&(t.status==='enabled'||t.status==='approved')?'<button class="btn" data-tst="'+esc(t.id)+'" data-v="disabled">停用</button> ':'')+'<button class="btn" data-tdel="'+esc(t.id)+'">删除</button></div>':'')+'</div><details><summary class="small">看代码</summary><pre>'+esc(t.code)+'</pre></details></div>').join('');
+  return h+'</div>';
+}
+function renderAdvancedOnly(){ const d=SK; const det=box.querySelector('details'); if(!det)return; const st=d.stats; const gs=det.querySelector('.grid-stats'); if(gs)gs.innerHTML=[['可用技能',st.total,'内置 + 本团队自定义'],['已安装',st.installed,'创作工坊里可直接用'],['自定义技能',st.custom,'你自己教 AI 的活'],['内置技能',st.builtin,'平台维护，持续更新']].map(x=>'<div class="stat"><div class="small muted">'+x[0]+'</div><b style="font-size:20px">'+x[1]+'</b><div class="small muted">'+x[2]+'</div></div>').join(''); }
+function bindAdvanced(){
+  box.querySelectorAll('[data-prun]').forEach(b=>b.onclick=async()=>{ const p=SK.procedures.find(x=>x.id===b.dataset.prun); if(!p)return; b.disabled=true; b.textContent='派发中…'; const r=await j('/api/app/skills/procedures/run',{method:'POST',body:JSON.stringify({steps:(p.steps||[]).map(s=>s.tool),input:''})}); b.disabled=false; b.textContent='用一次'; if(!r.data.ok)alert(r.data.error||'跑不起来'); else loadSkills(); });
+  box.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=async()=>{ if(b.dataset.arm){ const r=await j('/api/app/skills/procedures/delete',{method:'POST',body:JSON.stringify({id:b.dataset.pdel})}); if(!r.data.ok)alert(r.data.error||'删不掉'); else loadSkills(); } else { b.dataset.arm='1'; b.textContent='再点一次，确认删除'; } });
+  box.querySelectorAll('[data-rrun]').forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent='跑着…'; const r=await j('/api/app/skills/recipes/run-now',{method:'POST',body:JSON.stringify({id:b.dataset.rrun})}); b.disabled=false; b.textContent='跑一次'; if(!r.data.ok)alert(r.data.error||'跑不起来'); else loadSkills(); });
+  box.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=async()=>{ if(b.dataset.arm){ const r=await j('/api/app/skills/recipes/delete',{method:'POST',body:JSON.stringify({id:b.dataset.rdel})}); if(!r.data.ok)alert(r.data.error||'删不掉'); else loadSkills(); } else { b.dataset.arm='1'; b.textContent='再点一次，确认删除'; } });
+  box.querySelectorAll('[data-tst]').forEach(b=>b.onclick=async()=>{ const r=await j('/api/app/skills/ai-tools/status',{method:'POST',body:JSON.stringify({id:b.dataset.tst,status:b.dataset.v})}); if(!r.data.ok)alert(r.data.error||'改不动，请重试'); else loadSkills(); });
+  box.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=async()=>{ if(b.dataset.arm){ const r=await j('/api/app/skills/ai-tools/delete',{method:'POST',body:JSON.stringify({id:b.dataset.tdel})}); if(!r.data.ok)alert(r.data.error||'删不掉'); else loadSkills(); } else { b.dataset.arm='1'; b.textContent='再点一次，确认删除'; } });
+}
+// ── 能力视图（对位 AbilitiesView：AgentTools + BrowserReadSwitch + CapabilityTable）──
+let AB=null,ABTYPE='all',ABERR='';
+const CAPTYPE_ZH={tool:'能力',ai_tool:'自写工具',skill:'生成技能',procedure:'做法技能',executor:'执行器',channel:'消息渠道',model:'模型渠道'};
+async function loadAbilities(){
+  const r=await j('/api/app/skills/abilities'); const d=r.data;
+  if(!d.ok){ box.innerHTML='<div class="card err">'+esc(d.error||'加载失败')+'</div>'; return; }
+  AB=d;
+  let h=hubHead('ability','一个动作：查选题、建草稿、采竞对、派浏览器任务 · 系统写死（每个都带权限、确认与配额闸） · 这里可以整个关掉','');
+  const off=d.tools.filter(t=>!t.enabled).length;
+  h+='<div class="card"><div class="row-between"><div><b>AI 能力</b><div class="small muted">关掉之后 AI 既看不到它，也调不动它</div></div>'+(off?'<span class="badge">已关闭 '+off+' 项</span>':'')+'</div>';
+  if(ABERR)h+='<div class="small err">'+esc(ABERR)+'</div>';
+  h+=d.tools.map(t=>'<div class="item"><div class="row-between"><div style="flex:1;min-width:0"><b class="small">'+esc(t.label)+'</b>'+(t.write?'<span class="badge">会改数据</span>':'')+(t.costly?'<span class="badge">花配额</span>':'')+'<div class="small muted">'+esc(t.description)+'</div></div>'+(t.allowedByRole?'<label class="small"><input type="checkbox" data-tool="'+esc(t.name)+'" '+(t.enabled?'checked':'')+' '+(d.canManage?'':'disabled')+'/> 开关</label>':'<span class="small muted">你的角色用不了</span>')+'</div></div>').join('');
+  h+='</div>';
+  h+='<div class="card"><div class="row-between"><div><b class="small">让插件替我打开网页并读正文</b> <span class="badge">默认关闭</span><div class="small muted">只允许打开这些站点的 https 页面：'+d.browserRead.allowlist.map(esc).join('、')+'</div></div><label class="small"><input type="checkbox" id="br-sw" '+(d.browserRead.enabled?'checked':'')+' '+(d.canManage?'':'disabled')+'/> '+(d.browserRead.enabled?'已开启':'未开启')+'</label></div></div>';
+  const sm=d.summary;
+  h+='<div class="card"><div class="row-between"><div><b>能力注册表</b><div class="small muted">动作工具 / 自写工具 / 生成技能 / 做法技能 / 执行器 / 消息渠道 / 模型渠道同一张表：装没装、能不能用、风险、用量、能派给谁</div></div><span class="badge">可用 '+sm.usable+'</span><span class="badge">装了但不可用（'+sm.installedButUnusable+'）</span></div>';
+  h+='<div class="row" style="margin:8px 0"><select id="ab-type"><option value="all">全部类型</option>'+Object.keys(CAPTYPE_ZH).map(k=>'<option value="'+k+'"'+(ABTYPE===k?' selected':'')+'>'+CAPTYPE_ZH[k]+'</option>').join('')+'</select></div><div id="ab-table"></div></div>';
+  box.innerHTML=h;
+  renderCapTable();
+  box.querySelectorAll('[data-tool]').forEach(c=>c.addEventListener('change',async()=>{ const name=c.dataset.tool, next=c.checked; c.disabled=true; const rr=await j('/api/app/extension/tools/toggle',{method:'POST',body:JSON.stringify({name,enabled:next})}); c.disabled=false; if(!rr.data.ok){ ABERR=rr.data.error||'改不动，请重试'; c.checked=!next; loadAbilities(); } else loadAbilities(); }));
+  const br=document.getElementById('br-sw'); if(br)br.addEventListener('change',async()=>{ const rr=await j('/api/app/extension/browser-read',{method:'POST',body:JSON.stringify({enabled:br.checked})}); if(!rr.data.ok){ ABERR=rr.data.error||'没改成'; br.checked=!br.checked; } loadAbilities(); });
+  document.getElementById('ab-type').addEventListener('change',e=>{ ABTYPE=e.target.value; renderCapTable(); });
+}
+function renderCapTable(){
+  const el=document.getElementById('ab-table'); if(!el||!AB)return;
+  const rows=AB.registry.filter(r=>ABTYPE==='all'||r.type===ABTYPE);
+  if(!rows.length){ el.innerHTML='<p class="small muted">没有匹配的能力。</p>'; return; }
+  const status=r=>r.usable?'可用':(r.installed?'装了但不可用':(!r.authorized?'无权限或已关':'没装'));
+  el.innerHTML='<table><thead><tr><th>能力</th><th>类型</th><th>状态</th><th>风险</th><th>近 30 天</th><th>可派给</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b class="small">'+esc(r.label)+'</b><div class="small muted">'+esc(r.description)+'</div></td><td class="small">'+(CAPTYPE_ZH[r.type]||r.type)+'</td><td class="small">'+status(r)+(r.depsMissing&&r.depsMissing.length?'<div class="err">'+r.depsMissing.map(esc).join('；')+' <a href="'+esc(r.fixHref)+'">去修</a></div>':'')+'</td><td class="small">'+(r.risk.write?'<span class="badge">会改数据</span>':'')+(r.risk.costly?'<span class="badge">会花钱</span>':'')+(r.risk.contract?'<span class="badge">合约</span>':'')+(!r.risk.write&&!r.risk.costly&&!r.risk.contract?'<span class="badge">只读</span>':'')+'</td><td class="small">'+r.calls30d+(r.successRate30d!=null?' · 成功 '+r.successRate30d+'%':'')+'</td><td class="small">'+(r.assignableAgents||[]).map(esc).join('、')+'</td></tr>').join('')+'</tbody></table>';
+}
+
+load();
+</script></main><script>window.__EN_DICT__={"十分钟开场": "Ten-minute start", "技能 · 连接器": "Skills & Connectors", "加载中…": "Loading…", "演示模式": "Demo mode", "向导要往你自己的工作区里写东西": "The wizard writes to your own workspace", "注册后再跑": "Sign up to run it", "账号与赛道": "Profile & Channels", "你的赛道": "Your Niche", "2–20 字": "2–20 characters", "主战平台": "Main Platforms", "一句话介绍你的账号": "One-sentence identity", "你的主页链接": "Your profile link", "热门预设:": "Quick presets:", "对标同行": "Benchmark Peers", "手动添加主页链接（一行一个）": "Custom profile links (one per line)", "全擎开跑": "Ignite & Launch", "库里暂时还没有这个赛道的同行作品——直接在下方贴 1–3 个你常看的创作者链接即可。": "Nobody in your niche is in the library yet — paste the accounts you actually read.", "已点亮": "Active", "待解锁": "Silent", "可用技能": "Available Skills", "已安装": "installed", "自定义": "Custom", "安装": "Install", "卸载": "Uninstall", "做法技能": "Procedure Skills", "用过": "used", "采集配方": "Scrape Recipes", "还没存下过数据": "No data saved yet", "AI 自写的工具": "AI-authored tools", "会改数据": "writes", "会花钱": "costs", "停用": "Disable", "启用": "Enable", "删除": "Delete", "看代码": "View code", "再点一次，确认删除": "Click again to delete", "失败": "Failed", "已启用": "Enabled", "已停用": "Disabled", "草稿 · 待审核": "Draft · review", "会调用": "Uses", "操作失败，请重试": "Operation failed, please retry", "导入失败": "Import failed", "搜索技能、平台或任务": "Search skills, platforms or tasks", "按创作需求选择，装好后在工坊直接使用。": "Find the right skill for your next draft.", "全部": "All", "没有找到匹配的技能": "No matching skills found", "可直接用": "Ready to use", "处理中…": "Processing…", "导出失败": "Export failed", "导出": "Export", "把草稿变成成品": "From draft to deliverable", "每个技能处理一件具体的创作工作。": "Skills handle a specific part of your creative work.", "选择需要的技能并安装": "Choose and install a skill", "在创作工坊打开一篇草稿": "Open a draft in Studio", "运行技能，查看生成结果": "Run the skill and review the output", "打开创作工坊": "Open Studio", "查看运行记录": "Execution history", "追踪执行进度与结果": "Track progress and results", "的技能包（beaconPack）": "Skill Pack", "关掉": "Close", "全选复制发给别人，对方在「从链接导入」旁边粘贴即可装上。": "Copy and share. The other person can paste next to \"Import from URL\" to install.", "从网址一键导入技能": "One-click Skill Import from URL", "支持 GitHub 技能定义链接 · 或任意内容作品链接（AI 解析生成）": "Supports GitHub skill definition URL or any content article URL (AI generated)", "粘贴网址，如 https://raw.githubusercontent.com/.../skill.json 或一篇公众号/小红书文章链接": "Paste URL, e.g. https://raw.githubusercontent.com/.../skill.json or article link", "导入中…": "Importing…", "解析并导入": "Parse & Import", "自动识别链接类型：是技能定义（JSON / 带 frontmatter 的 SKILL.md）就直接解析导入；是内容作品就抓取正文、用 AI 提炼它的风格与排版生成一个可复用技能。导入后自动安装到创作工坊。": "Automatically recognizes link type: skill definitions (JSON / SKILL.md) are imported directly; articles are analyzed by AI to distill a reusable template. Automatically installed after import.", "创建自定义技能": "Create Custom Skill", "技能就是一段「教 AI 怎么干活」的话，写清楚要求就行": "A skill is a prompt instruction teaching AI how to process content", "图标": "Icon", "技能名称": "Skill Name", "如：我的置顶评论生成器": "e.g. My Pinned Comment Generator", "目标平台": "Platform", "出来的是什么": "Output Kind", "一句话描述": "Description", "这个技能是干什么的，给谁用": "What does this skill do and who is it for", "提示词模板": "Prompt Template", "运行时 {{content}} 会被替换成你的正文，{{title}} 是标题，{{persona}} 是账号人设摘要，{{context}} 是你的文风样本/口头禅/素材/记忆，{{brief}} 是本次的篇幅语气要求。": "At runtime, {{content}} is your body, {{title}} is title, {{persona}} is persona summary, {{context}} is voice sample/memory, and {{brief}} is task parameters.", "创建中…": "Creating…", "创建并安装": "Create & Install", "取消": "Cancel", "删不掉": "Failed to delete", "跑一次": "Run once", "跑着…": "Running…", "可用": "usable", "全部类型": "All types", "能力": "Capability", "类型": "Type", "状态": "State", "风险": "Risk", "近 30 天": "30d calls", "可派给": "Assignable to", "装了但不可用": "installed, unusable", "没装": "not installed", "无权限或已关": "no permission / off", "合约": "contract", "花钱": "costly", "只读": "read-only", "没有匹配的能力。": "Nothing matches.", "跑不起来": "Failed to run", "用一次": "Run once", "把跑通过的一次任务存下来，下次一键重跑": "Save a successful run to re-execute with one click next time", "派发中…": "Dispatching…", "步骤：": "Steps:", "刷新": "Refresh", "更新": "Update", "装上": "Install", "管理连接器": "Manage Connectors", "你是只读成员：可以浏览技能，但安装/卸载/创建需要编辑及以上权限。": "You have read-only access: you can browse skills, but installing/editing requires editor permissions.", "技能市场": "Skill Market", "现成的技能与智能体，装上就能用。都是提示词模板与步骤配置，不含可执行代码": "Off-the-shelf skills and agents, ready to install. Prompt templates and step configurations only, no executable code.", "🧩 进阶能力扩展（做法技能、采集配方与自写工具）": "🧩 Advanced Capabilities (Procedures, Recipes & Custom Tools)", "内置 + 本团队自定义": "Built-in + Custom", "创作工坊里可直接用": "Usable in Studio", "自定义技能": "Custom Skills", "你自己教 AI 的活": "Created by your team", "内置技能": "Built-in Skills", "平台维护，持续更新": "Maintained by platform", "关掉之后 AI 既看不到它，也调不动它": "When disabled, AI cannot see or invoke it", "能力注册表": "Capability registry", "动作工具 / 自写工具 / 生成技能 / 做法技能 / 执行器 / 消息渠道 / 模型渠道同一张表：装没装、能不能用、风险、用量、能派给谁": "Tools, custom tools, skills, procedures, executor, channels and model route in one shape — installed vs. usable, risk, usage, assignable agents", "改不动，请重试": "Failed to update, please retry", "花配额": "Uses quota", "你的角色用不了": "Unavailable for your role", "没改成": "Failed to update", "让插件替我打开网页并读正文": "Allow extension to open web pages and read content", "默认关闭": "Off by default", "已开启": "Enabled", "未开启": "Disabled", "一次生成：把一篇正文变成某个平台的成品 · 装上后创作工坊一键用，AI 助手也会自己挑着用": "Equip capabilities for Studio and AI Assistant", "一个动作：查选题、建草稿、采竞对、派浏览器任务 · 系统写死（每个都带权限、确认与配额闸） · 这里可以整个关掉": "AI action tools · Can be toggled on/off here", "智能体与定时任务": "Agents & Tasks", "项技能": " skills", "已导入并安装「": "Imported and installed \"", "」": "\"", "用过 ": "Used ", " 次": " times", "个 · 记的是上次实际走通的步骤": " skills · Records steps that actually succeeded last run"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

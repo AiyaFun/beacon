@@ -1,0 +1,10 @@
+---
+import Base from '../../layouts/Base.astro';
+import data from '../../data/generated.json';
+import { breadcrumb } from '../../lib/seo';
+import bodyHtml from '../../data/legal/privacy.html?raw';
+const seo:any=(data.pageSeo as any)['/legal/privacy'];
+---
+<Base title={seo.title} description={seo.description} path="/legal/privacy" jsonLd={[breadcrumb('/legal/privacy','隐私政策')]}>
+<article class="legal-article" set:html={bodyHtml}></article>
+</Base>

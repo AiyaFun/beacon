@@ -40,6 +40,7 @@
 import { PUBLISH_SELECTORS, PUBLISH_BUTTON_TEXT, PUBLISH_BUTTON_DENY, selectorsFor } from './lib/publish/selectors';
 // 白名单与服务端、插件端共用同一份口径（三方由 tests/ingest/read-allowlist-sync.test.ts 对账）
 import { isReadAllowed } from './lib/browser-task/read-allowlist';
+import { launchCdpBrowser } from './lib/browser/cdp-driver';
 
 type Task = {
   id: string;
@@ -54,6 +55,9 @@ const TOKEN = process.env.BEACON_PUBLISHER_TOKEN || '';
 const AUTO_CLICK = process.env.BEACON_PUBLISHER_AUTO_CLICK === '1';
 const PROFILE_DIR = process.env.BEACON_PUBLISHER_PROFILE || './.publisher-profile';
 const POLL_MS = Math.max(30_000, Number(process.env.BEACON_PUBLISHER_POLL_MS || 60_000));
+const CDP_PORT = Number(process.env.BEACON_PUBLISHER_CDP_PORT || 9334);
+const DRIVER = (process.env.BEACON_PUBLISHER_DRIVER || (typeof globalThis.WebSocket === 'function' ? 'cdp' : 'playwright')).toLowerCase();
+const IS_DOCTOR = process.argv.includes('--doctor');
 
 function log(msg: string, extra?: unknown): void {
   const t = new Date().toISOString();
@@ -200,6 +204,14 @@ const PICK = `(list) => {
   return null;
 }`;
 
+/** 回读输入框实际内容（支持 input/textarea 与 contenteditable 富文本），防止 SPA 吞掉填充事件。 */
+const READBACK = `(sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return '';
+  if (el.isContentEditable) return (el.innerText || el.textContent || '').trim();
+  return String(el.value ?? '').trim();
+}`;
+
 async function fillOne(page: any, task: Task): Promise<{ ok: boolean; reason?: string }> {
   const conf = selectorsFor(task.platform);
   if (!conf) return { ok: false, reason: `没有 ${task.platform} 的发布页选择器` };
@@ -209,9 +221,11 @@ async function fillOne(page: any, task: Task): Promise<{ ok: boolean; reason?: s
   if (!titleSel && !bodySel) {
     return { ok: false, reason: '这一页没找到标题/正文输入框（可能是后台改版，或没登录）' };
   }
-  if (titleSel) await page.fill(titleSel, task.title || '');
+  const wantTitle = (task.title || '').trim();
+  const body = [task.content || '', (task.topics ?? []).map((t) => `#${t}`).join(' ')].filter(Boolean).join('\n\n').trim();
+
+  if (titleSel) await page.fill(titleSel, wantTitle);
   if (bodySel) {
-    const body = [task.content || '', (task.topics ?? []).map((t) => `#${t}`).join(' ')].filter(Boolean).join('\n\n');
     // contenteditable 用 fill 填不进去（那是富文本），改成聚焦后逐字输入
     const editable = await page.evaluate(
       `(sel) => { const el = document.querySelector(sel); return !!el && el.isContentEditable; }`,
@@ -226,6 +240,17 @@ async function fillOne(page: any, task: Task): Promise<{ ok: boolean; reason?: s
   }
   if (!titleSel || !bodySel) {
     return { ok: false, reason: `只填进了${titleSel ? '标题' : '正文'}，另一半没找到输入框` };
+  }
+
+  // 回读核对（借鉴 mdldm-maitian）：确认标题和正文确实落进了页面，再决定上报 filled 或点发布
+  await page.waitForTimeout(400);
+  const gotTitle = String((await page.evaluate(READBACK, titleSel)) || '');
+  const gotBody = String((await page.evaluate(READBACK, bodySel)) || '');
+  if (wantTitle && !gotTitle) {
+    return { ok: false, reason: '标题回读为空（页面可能未接受程序输入，需手动确认）' };
+  }
+  if (body && !gotBody) {
+    return { ok: false, reason: '正文回读为空（富文本编辑器可能未激活，需手动确认）' };
   }
   return { ok: true };
 }
@@ -301,20 +326,73 @@ async function runOnce(browser: any): Promise<number> {
   return handled;
 }
 
-async function main(): Promise<void> {
-  if (!TOKEN) {
-    console.error('缺少 BEACON_PUBLISHER_TOKEN：到烽火台「接入与密钥 · 插件采集令牌」为这台机器签发一枚。');
-    process.exit(1);
+/** 登录态体检（--doctor）：逐个打开各平台发布页检查是否被跳回登录页或找不到输入框（不填表、不发布）。 */
+async function runDoctor(browser: any): Promise<void> {
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
+  const filter = onlyArg ? new Set(onlyArg.split(',').map((s) => s.trim()).filter(Boolean)) : null;
+  const platforms = Object.keys(PUBLISH_SELECTORS).filter((p) => !filter || filter.has(p));
+
+  log(`开始体检 ${platforms.length} 个平台（只检查登录态与发布页，不填写、不上传）`);
+  let okCount = 0;
+  for (const platform of platforms) {
+    const conf = selectorsFor(platform)!;
+    const page = await browser.newPage();
+    if (typeof page.on === 'function') page.on('dialog', (d: any) => d.accept().catch(() => {}));
+    try {
+      await page.goto(conf.url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await page.waitForTimeout(3_000);
+      const finalUrl = String(page.url() || '');
+      const looksLikeLogin = /login|passport|signin|oauth|auth/i.test(finalUrl);
+      const titleSel = await page.evaluate(PICK, conf.title);
+      const bodySel = await page.evaluate(PICK, conf.body);
+      if (looksLikeLogin) {
+        log(`❌ ${platform}：未登录（已跳转到 ${finalUrl}）`);
+      } else if (!titleSel && !bodySel) {
+        log(`⚠️  ${platform}：页面已打开但未识别到标题/正文输入框（可能需先选类型或后台改版，URL=${finalUrl}）`);
+      } else {
+        okCount++;
+        log(`✅ ${platform}：登录态正常，发布页就绪`);
+      }
+    } catch (e) {
+      log(`❌ ${platform}：检查失败（${(e as Error).message.slice(0, 120)}）`);
+    } finally {
+      await page.close().catch(() => {});
+    }
+  }
+  log(`体检完成：${okCount}/${platforms.length} 个平台就绪`);
+}
+
+async function openBrowser(): Promise<any> {
+  if (DRIVER === 'cdp') {
+    log(`使用原生 CDP 直连本机 Chrome（端口=${CDP_PORT}，无需 Playwright）`);
+    return launchCdpBrowser({ profileDir: PROFILE_DIR, port: CDP_PORT });
   }
   const pw = await loadPlaywright();
-  log(`启动。烽火台=${HOST} 代点发布=${AUTO_CLICK ? '开' : '关'} 轮询=${POLL_MS / 1000}s`);
-  log(`浏览器 profile=${PROFILE_DIR}（第一次跑请在弹出的浏览器里逐个平台登录一次，登录态留在本机）`);
-
   // headless=false 是刻意的：这台机器是用户自己的，登录、验证码、二次确认都要他看得见。
-  const browser = await pw.chromium.launchPersistentContext(PROFILE_DIR, {
+  const ctx = await pw.chromium.launchPersistentContext(PROFILE_DIR, {
     headless: false,
     viewport: { width: 1440, height: 900 },
   });
+  ctx.on('page', (p: any) => p.on('dialog', (d: any) => d.accept().catch(() => {})));
+  return ctx;
+}
+
+async function main(): Promise<void> {
+  if (!IS_DOCTOR && !TOKEN) {
+    console.error('缺少 BEACON_PUBLISHER_TOKEN：到烽火台「接入与密钥 · 插件采集令牌」为这台机器签发一枚。');
+    process.exit(1);
+  }
+  const browser = await openBrowser();
+  if (IS_DOCTOR) {
+    try {
+      await runDoctor(browser);
+    } finally {
+      await browser.close().catch(() => {});
+    }
+    return;
+  }
+  log(`启动。烽火台=${HOST} 驱动=${DRIVER} 代点发布=${AUTO_CLICK ? '开' : '关'} 轮询=${POLL_MS / 1000}s`);
+  log(`浏览器 profile=${PROFILE_DIR}（第一次跑请在弹出的浏览器里逐个平台登录一次，登录态留在本机）`);
 
   const loop = async () => {
     try {

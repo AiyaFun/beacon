@@ -3,6 +3,7 @@
 import { useCallback, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actRefundOrder, actRefundPreview } from './actions';
+import { goBillingPost } from './go-api';
 import { Overlay } from '@/components/Overlay';
 import { useI18n } from '@/lib/i18n';
 
@@ -36,7 +37,7 @@ export function RefundButton({ outTradeNo, amountFen }: { outTradeNo: string; am
     setPreview(null);
     setDone(null);
     start(async () => {
-      const r = await actRefundPreview(outTradeNo);
+      const r = (await goBillingPost<Awaited<ReturnType<typeof actRefundPreview>>>('/api/app/billing/refund-preview', { outTradeNo })) ?? await actRefundPreview(outTradeNo);
       if (!r.ok) {
         setError(r.error ?? (lang === 'en' ? 'Failed to load refund info' : '无法加载退款信息'));
         return;
@@ -60,7 +61,7 @@ export function RefundButton({ outTradeNo, amountFen }: { outTradeNo: string; am
   function confirm() {
     setError('');
     start(async () => {
-      const r = await actRefundOrder(outTradeNo);
+      const r = (await goBillingPost<Awaited<ReturnType<typeof actRefundOrder>>>('/api/app/billing/refund', { outTradeNo })) ?? await actRefundOrder(outTradeNo);
       if (!r.ok) {
         setError(r.error ?? (lang === 'en' ? 'Failed to initiate refund' : '退款发起失败'));
         return;

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>创作工坊 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.on{background:#fde68a}
+.draft-item{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer;background:#fff}
+.draft-item.on{border-color:var(--brand);background:#fff7ed}
+textarea{width:100%;min-height:300px;padding:10px;border:1px solid var(--line);border-radius:8px;font:13.5px/1.7 inherit}
+input{padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.layout{display:grid;grid-template-columns:250px 1fr;gap:14px}@media(max-width:760px){.layout{grid-template-columns:1fr}}
+pre{white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px;font-size:12.5px;max-height:300px;overflow:auto}
+</style></head><body><main>
+<h1>创作工坊</h1><p class="sub">样板页（Go SPA）：草稿/版本/素材走 Go 读面与既有写面；流式初稿走 draft/stream SSE。出图/视频无渠道时服务端闸门如实报错，不假生成。此页不接管 /studio 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+let DATA=null, SEL='';
+function fmtT(t){ return t?String(t).slice(0,16).replace('T',' '):'—'; }
+async function load(){
+  const me=await j('/api/app/me');
+  if(me.status===401){ location.replace('/login?next='+encodeURIComponent(location.pathname)); return; }
+  const r=await j('/api/app/studio/overview'+(SEL?'?draft='+encodeURIComponent(SEL):''));
+  if(!r.data.ok){ box.innerHTML='<p class="err">加载失败</p>'; return; }
+  DATA=r.data; SEL=DATA.selectedId||'';
+  const sel=DATA.drafts.find(d=>d.id===SEL);
+  let h='<div class="layout"><div><div class="card"><b>草稿</b><p><input id="nd-title" placeholder="新稿标题（可空）" style="width:100%"/><br/><button class="btn" id="nd-paste" style="margin-top:6px">粘贴成稿新建</button></p>';
+  if(DATA.pendingTopic) h+='<p class="small">来自选题：<b>'+esc(DATA.pendingTopic.title)+'</b>（还没起稿，点右侧「AI 流式生成初稿」）</p>';
+  if(!DATA.drafts.length) h+='<p class="small muted">还没有草稿。从选题页采纳一条，或粘贴一篇成稿进来。</p>';
+  for(const d of DATA.drafts){ h+='<div class="draft-item'+(d.id===SEL?' on':'')+'" data-draft="'+esc(d.id)+'"><b>'+esc(d.title)+'</b><div class="small muted">'+esc(d.platform)+' · '+esc(d.status)+' · '+d.versionCount+' 版'+(d.latest?' · 最近 '+esc(d.latest.authorType)+' #'+d.latest.seq+' '+fmtT(d.latest.createdAt):'')+'</div></div>'; }
+  h+='</div><div class="card"><b>素材候选</b>'+(DATA.materials.length?DATA.materials.map(m=>'<p class="small" style="margin:5px 0"><span class="badge">'+esc(m.type)+'</span>'+esc((m.content||'').slice(0,90))+'</p>').join(''):'<p class="small muted">暂无内容类素材</p>')+'</div></div>';
+  h+='<div><div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+(sel?esc(sel.title):'未选中草稿')+'</b><span class="small muted">'+(sel?esc(sel.platform)+' · '+esc(sel.status):'')+'</span></div>';
+  h+='<p><button class="btn primary" id="btn-stream">AI 流式生成初稿</button> <button class="btn" id="btn-rewrite">改写当前稿</button> <button class="btn" id="btn-deflavor">去 AI 味</button> <button class="btn" id="btn-save">保存为人工版</button> <button class="btn" id="btn-del">删除草稿</button> <span class="small" id="act-out"></span></p>';
+  h+='<p class="small muted">出图闸门：'+(DATA.imageConfigured?'生图渠道已就绪（封面工位走既有端点）':'生图渠道未就绪——点出图会如实报错，不假生成')+'</p>';
+  h+='<textarea id="editor" placeholder="正文…">'+esc((DATA.versions[0]||{}).content||'')+'</textarea>';
+  h+='<div id="stream-box"></div>';
+  if(DATA.family.length>1){ h+='<p class="small"><b>稿件家族：</b>'+DATA.family.map(f=>'<span class="badge">'+esc(f.platform)+' · '+esc(f.status)+(f.views?' · '+Math.round(f.views)+' 播':'')+'</span>').join('')+'</p>'; }
+  h+='<p class="small muted">会诊场次 '+DATA.advisor.sessions+' · 已采纳意见 '+DATA.advisor.adopted+'（逐条采纳在选题页智囊团面板）</p><p class="small"><b>草稿会诊</b> <input id="adv-seed" placeholder="想让他们重点看什么（选填），如：开头留不住人" style="width:260px"/> <button class="btn" id="adv-draft">开草稿会诊</button> <button class="btn" id="adv-revise">按采纳意见改一版</button> <span id="adv-out"></span></p><p class="small muted">改一版只落实已在智囊团逐条采纳的意见，落新版本、原稿保留；无模型渠道会如实拒绝不假改。</p>';
+  h+='<b>版本（近 10 版）</b>'+(DATA.versions.length?DATA.versions.map(v=>'<p class="small" style="margin:5px 0"><span class="badge">#'+v.seq+' '+esc(v.authorType)+'</span>'+esc((v.content||'').slice(0,60))+'… <button class="btn" data-restore="'+v.seq+'">恢复此版</button></p>').join(''):'<p class="small muted">暂无版本</p>');
+  h+='</div><div class="card"><b>长尾工位（轮11 挂卡，端点均为既有 Go 端点）</b><div id="lt-out" class="small" style="margin:6px 0"></div>'
+    +'<p class="small"><b>封面</b> <button class="btn" id="lt-covers">看本稿封面</button> <button class="btn" id="lt-gencover">生成封面（走出图渠道）</button> <span id="lt-cover-list"></span></p>'
+    +'<p class="small"><b>封面风格</b> <button class="btn" id="lt-styles">刷新风格档</button> <input id="lt-style-name" placeholder="新风格名" style="width:110px"/> <input id="lt-style-desc" placeholder="描述：配色/背景/文字排布/氛围（≥8字）" style="width:220px"/> <button class="btn" id="lt-style-save">存一档</button> <span id="lt-style-list"></span></p>'
+    +'<p class="small"><b>素材入库</b> <input type="file" id="lt-file" accept="image/png,image/jpeg,image/webp" style="width:200px"/> <input id="lt-label" placeholder="标签" style="width:90px"/> <button class="btn" id="lt-upload">存进图库</button> <span class="muted">形象类需勾选授权：</span><label class="small"><input type="checkbox" id="lt-consent"/> 已获授权</label></p>'
+    +'<p class="small"><b>配图</b> <button class="btn" id="lt-plan">规划配图场景</button> <button class="btn" id="lt-runimg">按场景出图</button> <span class="muted">无生图渠道时如实报错，不假生成</span></p><div id="lt-scenes" class="small"></div><div id="lt-imgs"></div>'
+    +'<p class="small"><b>技能执行</b> <select id="lt-skill">'+(DATA.skills.length?DATA.skills.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.emoji||'')+' '+esc(s.name)+'</option>').join(''):'<option value="">（暂无已装技能）</option>')+'</select> <input id="lt-brief" placeholder="补充要求（可空）" style="width:180px"/> <button class="btn" id="lt-runskill">跑技能</button> <span class="muted">走既有白名单/沙箱闸</span></p>'
+    +'<p class="small"><b>标题矩阵</b> <button class="btn" id="lt-titles">出标题矩阵</button> <b style="margin-left:10px">教练</b> <button class="btn" id="lt-diag">诊断一版</button> <button class="btn" id="lt-coach">按诊断优化</button></p><div id="lt-llm" class="small"></div>'
+    +'<p class="small"><b>导出</b> <button class="btn" id="lt-cards">图文卡排版</button> <button class="btn" id="lt-docx">导出 Word</button> <span class="muted">卡片 PNG 由浏览器绘制（同 TS 分工），Word 带 AIGC 标识</span></p><div id="lt-export" class="small"></div>'
+    +'</div><div class="card"><b>已装技能</b><p class="small">'+(DATA.skills.length?DATA.skills.map(s=>'<span class="badge">'+esc(s.emoji||'')+' '+esc(s.name)+'</span>').join(''):'<span class="muted">暂无</span>')+'</p><b>封面风格预设</b><p class="small">'+(DATA.stylePresets.length?DATA.stylePresets.map(s=>'<span class="badge">'+esc(s.name)+'</span>').join(''):'<span class="muted">暂无</span>')+'</p></div></div></div>';
+  box.innerHTML=h;
+  box.querySelectorAll('[data-draft]').forEach(el=>el.addEventListener('click',()=>{ SEL=el.dataset.draft; load(); }));
+  const out=document.getElementById('act-out');
+  const editor=document.getElementById('editor');
+  const post=async(path,body,okMsg)=>{ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(r.data.ok){ out.textContent=okMsg; out.className='small ok'; load(); } else { out.textContent=r.data.error||'操作失败'; out.className='small err'; } return r; };
+  // ── 长尾工位绑定 ──
+  const ltOut=document.getElementById('lt-out');
+  const ltPost=async(path,body)=>{ const r=await j(path,{method:'POST',body:JSON.stringify(body)}); if(!r.data.ok){ ltOut.textContent=r.data.error||('失败 '+r.status); ltOut.className='small err'; } return r; };
+  let SCENES=[];
+  document.getElementById('lt-covers').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/covers/draft',{draftId:SEL}); const el=document.getElementById('lt-cover-list'); if(!r.data.ok){ el.textContent=''; return; } el.innerHTML=(r.data.covers&&r.data.covers.length)?r.data.covers.map(c=>'<span class="badge">'+esc(c.label||c.kind||'封面')+' <a href="#" data-setcover="'+esc(c.id)+'">设为封面</a></span>').join(''):'（本稿暂无封面图）'; el.querySelectorAll('[data-setcover]').forEach(x=>x.addEventListener('click',async(e)=>{ e.preventDefault(); const rr=await ltPost('/api/app/studio/covers/set',{draftId:SEL,assetId:x.dataset.setcover}); if(rr.data.ok){ ltOut.textContent='已设为封面'; ltOut.className='small ok'; } })); });
+  document.getElementById('lt-gencover').addEventListener('click',async()=>{ ltOut.textContent='生成中…（无渠道会如实报错）'; const r=await j('/api/cover/generate',{method:'POST',body:JSON.stringify({draftId:SEL,mainTitle:(sel?sel.title:''),textless:false})}); if(r.data&&r.data.ok){ ltOut.textContent='封面已生成，去「看本稿封面」里选用'; ltOut.className='small ok'; } else { ltOut.textContent=(r.data&&r.data.error)||'生成失败：生图渠道未就绪时不假生成'; ltOut.className='small err'; } });
+  const renderStyles=(presets)=>{ document.getElementById('lt-style-list').innerHTML=(presets||[]).map(p=>'<span class="badge">'+esc(p.name)+' <a href="#" data-delstyle="'+esc(p.id)+'">删</a></span>').join(''); document.querySelectorAll('[data-delstyle]').forEach(x=>x.addEventListener('click',async(e)=>{ e.preventDefault(); const rr=await ltPost('/api/app/studio/covers/style/delete',{id:x.dataset.delstyle}); if(rr.data.ok) renderStyles(rr.data.presets); })); };
+  document.getElementById('lt-styles').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/covers/style/list',{}); if(r.data.ok) renderStyles(r.data.presets); });
+  document.getElementById('lt-style-save').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/covers/style/save',{name:document.getElementById('lt-style-name').value,description:document.getElementById('lt-style-desc').value}); if(r.data.ok) renderStyles(r.data.presets); });
+  document.getElementById('lt-upload').addEventListener('click',async()=>{ const f=document.getElementById('lt-file').files[0]; if(!f){ ltOut.textContent='先选一张图'; ltOut.className='small err'; return; } const dataUrl=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.readAsDataURL(f); }); const kind=document.getElementById('lt-consent').checked?'portrait':'cover'; const r=await ltPost('/api/app/studio/covers/library/save',{dataUrl,kind,label:document.getElementById('lt-label').value,consented:document.getElementById('lt-consent').checked}); if(r.data.ok){ ltOut.textContent='已存进图库'; ltOut.className='small ok'; load(); } });
+  document.getElementById('lt-plan').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/illustrations/plan',{draftId:SEL,text:editor.value,count:3}); const el=document.getElementById('lt-scenes'); if(!r.data.ok){ el.textContent=''; return; } SCENES=r.data.scenes||[]; el.innerHTML=SCENES.map((s,i)=>'<div>场景'+(i+1)+'：'+esc(s.caption||'')+'<div class="muted">'+esc(s.prompt||'')+'</div></div>').join('')||'（无场景）'; });
+  document.getElementById('lt-runimg').addEventListener('click',async()=>{ if(!SCENES.length){ ltOut.textContent='先规划配图场景'; ltOut.className='small err'; return; } const r=await ltPost('/api/app/studio/illustrations/run',{draftId:SEL,scenes:SCENES.map(s=>({prompt:s.prompt,caption:s.caption}))}); const el=document.getElementById('lt-imgs'); if(!r.data.ok){ el.innerHTML=''; return; } el.innerHTML=(r.data.images||[]).map(im=>'<div style="margin:6px 0"><img src="'+esc(im.image)+'" style="max-width:220px;border-radius:8px"/><div class="small muted">'+esc(im.caption||'')+' · '+esc(im.model||'')+'</div></div>').join(''); });
+  document.getElementById('lt-runskill').addEventListener('click',async()=>{ const sid=document.getElementById('lt-skill').value; if(!sid){ ltOut.textContent='暂无已装技能'; ltOut.className='small err'; return; } const r=await ltPost('/api/app/studio/run-skill',{draftId:SEL,skillId:sid,brief:document.getElementById('lt-brief').value}); const el=document.getElementById('lt-llm'); if(!r.data.ok){ el.textContent=''; return; } el.innerHTML='<b>'+esc(r.data.skillName||'技能')+' 输出</b>'+(r.data.mocked?' <span class="badge">mocked（无真实渠道）</span>':'')+'<pre>'+esc(r.data.output||'')+'</pre>'; });
+  document.getElementById('lt-titles').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/title-matrix',{draftId:SEL,text:editor.value}); const el=document.getElementById('lt-llm'); if(!r.data.ok){ el.textContent=''; return; } el.innerHTML='<b>标题矩阵</b>'+(r.data.titles||[]).map(t=>'<div>· '+esc(t.title)+' <span class="muted">'+esc(t.angle||'')+'</span></div>').join(''); });
+  let LASTDIAG='';
+  document.getElementById('lt-diag').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/coach/diagnose',{draftId:SEL,text:editor.value}); const el=document.getElementById('lt-llm'); if(!r.data.ok){ el.textContent=''; return; } LASTDIAG=JSON.stringify(r.data.findings||[]); el.innerHTML='<b>诊断</b> 分数 '+(r.data.score==null?'—':esc(r.data.score))+'<div class="muted">'+esc(r.data.scoreNote||'')+'</div>'+(r.data.findings||[]).map(f=>'<div>· ['+esc(f.severity||'')+'] '+esc(f.dimension||'')+'：'+esc(f.finding||'')+'<div class="muted">建议：'+esc(f.advice||'')+'</div></div>').join(''); });
+  document.getElementById('lt-coach').addEventListener('click',async()=>{ const r=await j('/api/app/studio/coach/optimize',{method:'POST',body:JSON.stringify({draftId:SEL,text:editor.value,advice:LASTDIAG})}); if(r.data.ok&&(r.data.text||r.data.rewritten)){ editor.value=r.data.text||r.data.rewritten; ltOut.textContent='已按诊断优化（未落库，确认后保存）'; ltOut.className='small ok'; } else { ltOut.textContent=r.data.error||'优化失败（无渠道如实报错）'; ltOut.className='small err'; } });
+  document.getElementById('lt-cards').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/export-cards',{draftId:SEL,text:editor.value}); const el=document.getElementById('lt-export'); if(!r.data.ok){ el.textContent=''; return; } el.innerHTML='<b>图文卡 '+((r.data.cards||[]).length)+' 张</b>（PNG 由浏览器绘制）'+(r.data.cards||[]).map((c,i)=>'<div class="item small">卡'+(i+1)+'：'+esc(typeof c==='string'?c:(c.text||JSON.stringify(c))).slice(0,120)+'</div>').join(''); });
+  document.getElementById('lt-docx').addEventListener('click',async()=>{ const r=await ltPost('/api/app/studio/export-deliverable',{draftId:SEL,text:editor.value,format:'docx'}); if(!r.data.ok) return; const aEl=document.createElement('a'); aEl.href='data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,'+r.data.dataBase64; aEl.download=r.data.filename||'稿件.docx'; aEl.click(); ltOut.textContent='已导出 Word（带 AIGC 标识）'; ltOut.className='small ok'; });
+  document.getElementById('btn-save').addEventListener('click',()=>post('/api/app/studio/human-version',{draftId:SEL,content:editor.value},'已保存为人工版'));
+  box.querySelectorAll('[data-restore]').forEach(b=>b.addEventListener('click',()=>post('/api/app/studio/restore-version',{draftId:SEL,seq:Number(b.dataset.restore)},'已恢复该版')));
+  document.getElementById('btn-del').addEventListener('click',()=>{ if(confirm('确认删除这篇草稿？')) post('/api/app/studio/delete-draft',{draftId:SEL},'已删除'); });
+  document.getElementById('btn-rewrite').addEventListener('click',async()=>{ out.textContent='改写中…'; const r=await j('/api/app/studio/rewrite',{method:'POST',body:JSON.stringify({draftId:SEL,text:editor.value})}); if(r.data.ok&&(r.data.rewritten||r.data.text)){ editor.value=r.data.rewritten||r.data.text; out.textContent='已改写（未落库，确认后点保存）'; out.className='small ok'; } else { out.textContent=r.data.error||'改写失败（无渠道会如实报错）'; out.className='small err'; } });
+  document.getElementById('btn-deflavor').addEventListener('click',async()=>{ out.textContent='处理中…'; const r=await j('/api/app/studio/deflavor',{method:'POST',body:JSON.stringify({draftId:SEL,text:editor.value})}); if(r.data.ok&&(r.data.text||r.data.rewritten)){ editor.value=r.data.text||r.data.rewritten; out.textContent='已处理（未落库）'; out.className='small ok'; } else { out.textContent=r.data.error||'失败'; out.className='small err'; } });
+  document.getElementById('nd-paste').addEventListener('click',async()=>{ const text=prompt('粘贴你的成稿正文：',''); if(!text) return; const title=document.getElementById('nd-title').value.trim(); const r=await j('/api/app/studio/create-draft',{method:'POST',body:JSON.stringify({mode:'paste',title,text})}); if(r.data.ok){ SEL=r.data.draftId||r.data.id||''; load(); } else alert(r.data.error||'新建失败'); });
+    const advR=document.getElementById('adv-revise'); if(advR&&sel) advR.onclick=async()=>{ const o=document.getElementById('adv-out'); o.textContent='改稿中…'; const r=await j('/api/app/advisor/revise',{method:'POST',body:JSON.stringify({draftId:sel.id})}); o.textContent=r.data.ok?('已生成第 '+r.data.seq+' 版（落实 '+r.data.applied+' 条采纳意见，原稿保留）'):(r.data.error||'改稿失败'); if(r.data.ok) setTimeout(load,600); };
+    const advB=document.getElementById('adv-draft'); if(advB&&sel) advB.onclick=async()=>{ const o=document.getElementById('adv-out'); o.textContent='会诊中…'; const r=await j('/api/app/advisor/convene-draft',{method:'POST',body:JSON.stringify({draftId:sel.id,seed:document.getElementById('adv-seed').value})}); o.textContent=r.data.ok?'会诊完成——去选题页智囊团逐条采纳意见':(r.data.error||'会诊失败'); };
+document.getElementById('btn-stream').addEventListener('click',async()=>{
+    const sb=document.getElementById('stream-box'); sb.innerHTML='<pre id="stream-pre"></pre><p><button class="btn" id="stream-stop">断开（停止接收）</button></p>';
+    const pre=document.getElementById('stream-pre'); const ctl=new AbortController();
+    document.getElementById('stream-stop').addEventListener('click',()=>ctl.abort());
+    const body={}; if(DATA.pendingTopic) body.topicId=DATA.pendingTopic.id; else if(SEL) body.draftId=SEL; else if(DATA.fromTopic) body.topicId=DATA.fromTopic.id;
+    try{
+      const resp=await fetch('/api/studio/draft/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});
+      if(!resp.ok){ pre.textContent='生成未启动（'+resp.status+'）：无可用模型渠道时如实报错，不假生成。'; return; }
+      const reader=resp.body.getReader(); const dec=new TextDecoder(); let buf='', acc='';
+      while(true){ const {done,value}=await reader.read(); if(done) break; buf+=dec.decode(value,{stream:true});
+        let idx; while((idx=buf.indexOf('\n\n'))>=0){ const frame=buf.slice(0,idx); buf=buf.slice(idx+2);
+          const ev=(frame.match(/^event: (.*)$/m)||[])[1]||''; const dataLine=(frame.match(/^data: (.*)$/m)||[])[1]||'';
+          try{ const d=JSON.parse(dataLine); if(ev==='delta'&&d.text) acc+=d.text; if(ev==='delta'&&typeof d.delta==='string') acc+=d.delta; }catch{ if(ev==='delta') acc+=dataLine; }
+          pre.textContent=acc; }
+      }
+      out.textContent='流式生成完成，正在刷新…'; load();
+    }catch(e){ pre.textContent+='\n[已断开：停止接收，后端按断线口径收尾（不补发完成帧）]'; }
+  });
+}
+load();
+</script></main></body></html>

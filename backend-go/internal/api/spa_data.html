@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><title>看效果 · 烽火台样板</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--line:#e5e0d5;--tx:#1c1917;--mut:#78716c;--brand:#c2410c;--ok:#15803d;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.small{font-size:12.5px}.muted{color:var(--mut)}.err{color:var(--err)}.ok{color:var(--ok)}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:#f5f0e8;font-size:12px;margin-right:4px}
+.btn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.5px;text-decoration:none;color:var(--tx);display:inline-block}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tab{padding:5px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.stat b{font-size:20px;display:block}
+</style></head><body><main>
+<h1>看效果</h1><p class="sub">样板页（Go SPA）：指标统一走「来源优先级」取数（官方 &gt; 插件 &gt; 手填，同逻辑日内比较）；没有发布时间的作品不进有界时间窗。此页不接管 /data 正式流量。</p>
+<div id="box"><p class="muted">加载中…</p></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function j(path,opt){ const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt}); return {status:r.status,data:await r.json().catch(()=>({}))}; }
+const box=document.getElementById('box');
+let RANGE='30d', PLATFORM='all', PAGE=1;
+const fmt=n=>Math.round(Number(n||0)).toLocaleString('zh-CN');
+async function load(){
+  const me=await j('/api/app/me');
+  if(me.status===401){ location.replace('/login?next='+encodeURIComponent(location.pathname)); return; }
+  const r=await j('/api/app/data/overview?range='+RANGE+'&platform='+encodeURIComponent(PLATFORM)+'&page='+PAGE);
+  if(!r.data.ok){ box.innerHTML='<p class="err">'+esc(r.data.error||'加载失败')+'</p>'; return; }
+  const d=r.data, st=d.stats;
+  let h='<div class="grid">'+
+  '<div class="card stat">总播放<b>'+fmt(st.totalViews)+'</b><span class="small muted">'+(st.viewsDeltaPct==null?'暂无上一周期可比':'环比 '+(st.viewsDeltaPct>=0?'+':'')+st.viewsDeltaPct+'%')+'</span></div>'+
+  '<div class="card stat">总互动量<b>'+fmt(st.totalInteractions)+'</b><span class="small muted">赞+评+转+藏</span></div>'+
+  '<div class="card stat">发布篇数<b>'+st.publishCount+'</b><span class="small muted">全量 '+st.totalRecords+' 条</span></div>'+
+  '<div class="card stat">采纳并发<b>'+st.adoptedPublished+'</b><span class="small muted">北极星（人均）'+esc(st.northStar)+'</span></div>'+
+  '<div class="card stat">跑赢基线<b>'+st.aboveBaselinePct+'%</b><span class="small muted">基线均播 '+fmt(st.baselineViews)+'</span></div>'+
+  '<div class="card stat">推荐 vs 自选<b>'+(st.lift==null?'样本不足':(st.lift>=0?'+':'')+st.lift+'%')+'</b><span class="small muted">均播 '+fmt(st.recAvg)+' / '+fmt(st.selfAvg)+'</span></div></div>';
+  h+='<p>'+[['7d','近 7 天'],['30d','近 30 天'],['all','全部']].map(x=>'<button class="tab'+(RANGE===x[0]?' on':'')+'" data-range="'+x[0]+'">'+x[1]+'</button>').join(' ')+' ';
+  h+='<button class="tab'+(PLATFORM==='all'?' on':'')+'" data-platform="all">全部平台</button>'+(d.platforms||[]).map(p=>'<button class="tab'+(PLATFORM===p?' on':'')+'" data-platform="'+esc(p)+'">'+esc(p)+'</button>').join(' ');
+  if(st.undatedOutsideRange>0) h+='<span class="small muted">另有 '+st.undatedOutsideRange+' 条没有发布时间，只在「全部」里出现。</span>';
+  h+='</p>';
+  if((d.elsewhere||[]).length){ h+='<div class="card"><b>记在别的号名下的数据</b><p class="small muted">本页只看当前账号；下面这些作品挂在同工作区的其它账号上：</p>'+d.elsewhere.map(e=>'<span class="badge">'+esc(e.name)+'（'+esc(e.platform)+'）'+e.count+' 条</span>').join('')+'</div>'; }
+  h+='<div class="card"><div style="overflow:auto"><table><tr><th>作品</th><th>平台</th><th>发布时间</th><th>播放</th><th>互动</th><th>快照</th><th>标记</th></tr>';
+  if(!d.records.length) h+='<tr><td colspan="7" class="muted">这个窗口里没有作品。可以切到「全部」，或用插件/导入把数据带回来。</td></tr>';
+  for(const rec of d.records){ const inter=rec.metrics.likes+rec.metrics.comments+rec.metrics.shares+rec.metrics.collects;
+    h+='<tr><td><b>'+esc(rec.title||'(无标题)')+'</b>'+(rec.storedReview?'<div class="small muted">已有单篇复盘</div>':'')+'</td><td>'+esc(rec.platform)+'</td><td class="small muted">'+esc(rec.publishedAt?String(rec.publishedAt).slice(0,10):'—')+'</td><td>'+fmt(rec.metrics.views)+'</td><td>'+fmt(inter)+'</td><td>'+rec.snapshotCount+'</td><td>'+(rec.fromRecommend?'<span class="badge">推荐采纳</span>':'')+(rec.needsBackfill?'<span class="badge">待回填</span>':'')+'</td></tr>'; }
+  h+='</table></div><p class="small"><button class="btn" id="pg-prev">上一页</button> 第 '+d.page+' / '+d.pageCount+' 页 <button class="btn" id="pg-next">下一页</button></p></div>';
+  if(d.weekly) h+='<div class="card"><b>最近周报</b><pre class="small muted" style="white-space:pre-wrap">'+esc(JSON.stringify(d.weekly,null,1).slice(0,1200))+'</pre></div>';
+  if((d.memories||[]).length){ h+='<div class="card"><b>已学到的经验</b>'+d.memories.map(m=>'<p class="small" style="margin:4px 0"><span class="badge">'+esc(m.type)+'</span>'+esc(m.content)+' <span class="muted">置信 '+Number(m.confidence).toFixed(2)+' · 命中 '+m.hitCount+'</span></p>').join('')+'</div>'; }
+  h+='<div class="card"><b>写面（回填 / 导入 / 绑链接）</b><p class="small muted">端点均为既有 Go 端点；回填须先确认 AI 使用声明。导入只导你粘贴的合成/自有数据，不连外部渠道。</p>'
+  +'<p class="small">回填：<select id="dw-plat"><option>douyin</option><option>xiaohongshu</option><option>bilibili</option><option>wechat</option></select> <input id="dw-views" type="number" placeholder="播放" style="width:90px"> <input id="dw-likes" type="number" placeholder="点赞" style="width:90px"> <input id="dw-url" placeholder="发布链接（可空）" style="width:220px"> <label><input type="checkbox" id="dw-aigc"> 已确认 AI 使用声明</label> <button class="btn" id="dw-backfill">登记回填</button></p>'
+  +'<p class="small">改指标/绑链接：<input id="dw-pid" placeholder="记录 ID（见上方作品行）" style="width:200px"> <input id="dw-mviews" type="number" placeholder="新播放" style="width:90px"> <button class="btn" id="dw-metrics">更新指标</button> <input id="dw-aurl" placeholder="作品链接" style="width:220px"> <button class="btn" id="dw-attach">绑定链接</button></p>'
+  +'<p class="small">CSV 导入（表头+数据，≤200 行）：<br><textarea id="dw-csv" rows="3" style="width:100%" placeholder="platform,title,views"></textarea><br><button class="btn" id="dw-import">导入</button> <span class="small" id="dw-out"></span></p></div>';
+  h+='<div class="card"><b>导出</b><p class="small muted">导出走已切 Go 的端点，口径与本页筛选一致（所见即所得）。</p><p><button class="btn primary" id="exp">导出当前筛选 CSV</button> <a class="btn" href="/api/account/export">导出我的全部数据（JSON）</a> <span class="small" id="exp-out"></span></p></div>';
+  const gr=await j('/api/app/data/guardrails'); const gd2=gr.data;
+  if(gd2&&gd2.ok){ const seg=v=>v.state==='ok'?('<b>'+v.pct+'%</b> <span class="muted">'+esc(v.note)+'</span>'):('<span class="muted">'+esc(v.note)+'（样本不足不出数）</span>'); h+='<div class="card"><b>安全线</b><p class="small">撞题率（越低越差异化）：'+seg(gd2.clash)+'</p><p class="small">合规误报率（越低词库越准）：'+seg(gd2.falsePositive)+'</p><p class="small muted">'+esc(gd2.note)+'。</p></div>'; }
+  const au=await j('/api/app/data/audience?platform=douyin'); const ad=au.data;
+  if(ad){ h+='<div class="card"><b>受众画像</b>'+(ad.audience?'<p class="small muted">'+Object.entries(ad.audience.top).map(([k,v])=>esc(k)+'：'+v.map(x=>esc(x.name)+' '+Math.round(x.share*100)+'%').join(' · ')).join('<br>')+'</p>':'<p class="small muted">'+esc(ad.note||'暂无受众数据')+'</p>')+'</div>'; }
+  const dc=await j('/api/app/data/decision'); const dd=dc.data;
+  if(dd&&dd.ok){ h+='<div class="card"><b>决策质量</b><p class="small">推荐采纳率：'+(dd.adoptRatePct===null?'暂无已表态样本（不充数）':dd.adoptRatePct+'%（采纳 '+dd.recommendAdopted+' · 拒 '+dd.recommendRejected+'）')+'</p><p class="small">智囊团命中率：'+(dd.advisorHitRatePct===null?'暂无已表态样本':dd.advisorHitRatePct+'%（采纳 '+dd.advisorAdopted+' · 拒 '+dd.advisorRejected+'）')+'</p><p class="small muted">被数据验证有效的切入角 '+dd.angleProven+' · 未跑出基线 '+dd.angleFailed+' · 已复盘选题 '+dd.reviewed+'。</p></div>'; }
+  const rr=await j('/api/app/data/readers'); const rd2=rr.data;
+  if(rd2&&rd2.ok){ const v=rd2.voice; const qn=Object.values(rd2.questionsByWork).reduce((n,l)=>n+l.length,0); h+='<div class="card"><b>读者提问与原声</b>'+(v.total?'<p class="small">原声共 '+v.total+' 条（近 500 条口径）· 大致分类：'+v.kinds.map(k=>esc(k.label)+' '+k.count+'（'+Math.round(k.pct*100)+'%）').join(' · ')+'</p>'+(v.concerns.length?'<p class="small">反复关心：'+v.concerns.slice(0,6).map(c=>esc(c.term)+'（'+c.docs+' 条提到）').join('；')+'</p>':'')+(v.recent.length?'<div>'+v.recent.slice(0,5).map(c=>'<div class="item small">'+esc(c.text)+' <span class="muted">'+esc(c.platform)+'</span></div>').join('')+'</div>':''):'<p class="small muted">还没有读者评论采进来（插件在作品页采集后才有），空态不充数。</p>')+'<p class="small muted">逐作品提问 '+qn+' 条已按作品归属（在作品行查看）。分类是启发式粗分，不是满意度结论。</p></div>'; }
+  const gg=await j('/api/app/data/growth?window=7d'); const gd=gg.data;
+  if(gd&&gd.ok){ const f=gd.followers; const lastF=f.points.length?f.points[f.points.length-1]:null; h+='<div class="card"><b>增长 / 粉丝曲线（近 7 天）</b>'+(gd.hasAny?gd.rows.slice(0,8).map(x=>'<div class="item"><span class="badge">'+esc(x.primaryLabel)+'</b> <span class="small muted">'+esc(x.platform)+' · '+esc(x.status)+(x.partial?' · 基准在窗口内（下界）':'')+(x.approximate?' · 平台约数':'')+'</span><div class="small muted">'+esc(x.name)+' 净增 '+Object.entries(x.delta).map(([k,v])=>k+' '+(v>0?'+':'')+v).join(' · ')+(x.unavailable.length?'；算不出：'+x.unavailable.join('/')+'（某端没采到，不当 0）':'')+'</div></div>').join(''):'<p class="small muted">窗口内还没有可算增长的观测（单点/无数据不充数）。</p>')+(lastF?'<p class="small">粉丝曲线（'+esc(f.platform)+'）：最新 '+String(lastF.followers??'—')+'，共 '+f.points.length+' 个日点。</p>':'<p class="small muted">暂无粉丝日统计（插件回填后生成）。</p>')+'</div>'; }
+  const hh=await j('/api/app/data/health'); const hd=hh.data;
+  if(hd&&hd.ok){ h+='<div class="card"><b>数据体检</b>'+(hd.issues.length?hd.issues.map(x=>'<div class="item"><span class="badge">'+esc(x.severity==='warn'?'需处理':'提示')+'</span><b>'+esc(x.title)+'</b><div class="small muted">'+esc(x.detail)+'</div></div>').join(''):'<p class="small muted">在 '+hd.checked+' 条有发布时间的记录里没发现问题。</p>')+'</div>'; }
+  const tm=await j('/api/app/data/timing?range=all'); const td=tm.data;
+  if(td&&td.ok){ h+='<div class="card"><b>发布时段分析</b>'+(td.conclusive?'<p class="small">最佳时段：<b>'+esc(td.best.label)+'</b>（'+td.best.sample+' 条 · 平均播放 '+td.best.avgViews+'）</p>':'<p class="small muted">样本不足（每时段需 ≥3 条有播放记录），暂不下结论。</p>')+(td.hourSlots.length?'<p class="small muted">'+td.hourSlots.map(x=>esc(x.label)+' '+x.sample+' 条 · 均播 '+x.avgViews).join('；')+'</p>':'')+'<p class="small muted">共 '+td.sampleTotal+' 条参与统计'+(td.undated?'，另有 '+td.undated+' 条有播放但无发布时间未参与（界面说破，不静默少算）':'')+'。</p></div>'; }
+  h+='<div class="card"><b>未随迁子块（如实标注）</b><p class="small muted">读者提问与原声、决策质量、两条安全线（撞题率/合规误报率）、受众画像——这些在 Next 数据页里有，本样板未迁，不显示假数字；需要时走 Next /data 页。发布时段、数据体检、增长/粉丝曲线已在下方挂卡（Go 读面）。</p></div>';
+  box.innerHTML=h;
+  box.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{RANGE=b.dataset.range; PAGE=1; load();}));
+  box.querySelectorAll('[data-platform]').forEach(b=>b.addEventListener('click',()=>{PLATFORM=b.dataset.platform; PAGE=1; load();}));
+  document.getElementById('pg-prev').addEventListener('click',()=>{ if(PAGE>1){PAGE--; load();} });
+  document.getElementById('pg-next').addEventListener('click',()=>{ PAGE++; load(); });
+  document.getElementById('exp').addEventListener('click',async()=>{ const o=document.getElementById('exp-out'); o.textContent='导出中…'; const r=await j('/api/app/data/export',{method:'POST',body:JSON.stringify({scope:'publish',range:RANGE,platform:PLATFORM})}); if(r.data.ok){ o.innerHTML='<span class="ok">已生成</span>'; if(r.data.dataBase64){ const bin=atob(r.data.dataBase64); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); const blob=new Blob([bytes],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=r.data.filename||'beacon-data.csv'; a.click(); } } else { o.textContent=r.data.error||'导出失败'; o.className='small err'; } });
+}
+load();
+
+document.getElementById('dw-backfill').addEventListener('click',async()=>{ const b={platform:document.getElementById('dw-plat').value,views:Number(document.getElementById('dw-views').value||0),likes:Number(document.getElementById('dw-likes').value||0),aigcConfirmed:document.getElementById('dw-aigc').checked}; const u=document.getElementById('dw-url').value.trim(); if(u)b.url=u; const r=await j('/api/app/data/backfill',{method:'POST',body:JSON.stringify(b)}); document.getElementById('dw-out').textContent=r.data.ok?'已登记':(r.data.error||'失败'); if(r.data.ok)load(); });
+document.getElementById('dw-metrics').addEventListener('click',async()=>{ const r=await j('/api/app/data/update-metrics',{method:'POST',body:JSON.stringify({publishId:document.getElementById('dw-pid').value.trim(),views:Number(document.getElementById('dw-mviews').value||0)})}); document.getElementById('dw-out').textContent=r.data.ok?'已更新':(r.data.error||'失败'); if(r.data.ok)load(); });
+document.getElementById('dw-attach').addEventListener('click',async()=>{ const r=await j('/api/app/data/attach-url',{method:'POST',body:JSON.stringify({publishId:document.getElementById('dw-pid').value.trim(),url:document.getElementById('dw-aurl').value.trim()})}); document.getElementById('dw-out').textContent=r.data.ok?'已绑定':(r.data.error||'失败'); if(r.data.ok)load(); });
+document.getElementById('dw-import').addEventListener('click',async()=>{ const r=await j('/api/app/data/import',{method:'POST',body:JSON.stringify({csv:document.getElementById('dw-csv').value})}); document.getElementById('dw-out').textContent=r.data.ok?('已导入 '+r.data.imported+' 条，跳过 '+(r.data.skipped||0)):((r.data.errors||[])[0]||'失败'); if(r.data.ok)load(); });
+</script></main><script>window.__EN_DICT__={"上一页": "Previous", "下一页": "Next", "互动": "Engagements", "作品": "Post", "全部": "All", "受众画像": "Audience Demographics", "导出中…": "Exporting…", "导出失败": "Export failed", "平台": "Platform", "总播放": "Total Views", "推荐 vs 自选": "Recommended vs Self", "播放": "Views", "点赞": "Likes", "环比": "WoW ", "近 30 天": "Last 30d", "近 7 天": "Last 7d", "看效果": "Analytics & Insights", "总互动量": "Total Engagements", "发布篇数": "Posts", "采纳并发": "Adopted & Published", "推荐采纳率": "Rec Adoption", "智囊团命中率": "Advisor Accuracy", "已复盘选题": "Reviewed Topics", "导出当前筛选": "Export CSV", "加载中…": "Loading…"};</script><script>
+const LANG=(window.__LANG__||(()=>{const m=document.cookie.match(/(?:^|; )beacon_lang=([^;]*)/);if(m)return decodeURIComponent(m[1]);const n=(navigator.language||'').toLowerCase();return n.startsWith('en')?'en':'zh';})()).toString().trim().toLowerCase().startsWith('en')?'en':'zh';
+function setLang(l){document.cookie='beacon_lang='+l+';path=/;max-age=31536000;SameSite=Lax';try{localStorage.setItem('beacon.lang',l)}catch(e){}location.reload();}
+const EN_DICT=window.__EN_DICT__||{};
+function T(s){return LANG==='en'?(EN_DICT[s]??s):s;}
+const EN_KEYS=Object.keys(EN_DICT).sort((a,b)=>b.length-a.length);
+function applyI18n(root){if(LANG!=='en'||!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){let t=n.nodeValue||'';for(const k of EN_KEYS){if(k&&t.includes(k))t=t.split(k).join(EN_DICT[k]);}if(t!==n.nodeValue)n.nodeValue=t;}root.querySelectorAll&&root.querySelectorAll('[placeholder]').forEach(el=>{const k=(el.getAttribute('placeholder')||'').trim();if(EN_DICT[k])el.setAttribute('placeholder',EN_DICT[k]);});}
+document.addEventListener('DOMContentLoaded',()=>{applyI18n(document.body);new MutationObserver(()=>applyI18n(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
+const sw=document.createElement('div');sw.style.cssText='position:fixed;right:14px;top:10px;z-index:99;display:flex;gap:4px';
+sw.innerHTML='<button class="btn" onclick="setLang(\'zh\')">中文</button><button class="btn" onclick="setLang(\'en\')">EN</button>';
+document.body.appendChild(sw);});
+</script></body></html>

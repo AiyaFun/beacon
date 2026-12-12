@@ -1,0 +1,13 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { AppShell } from '../components/TenantShell';
+---
+
+<BaseLayout title="测试页面">
+  <AppShell client:load>
+    <div style="padding: 24px;">
+      <h1>工作台 React 19 渲染正常</h1>
+      <p>Astro + React 19 + TypeScript + globals.css 全部正常就绪</p>
+    </div>
+  </AppShell>
+</BaseLayout>

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { actSetRouting } from './actions';
+import { goSettingsPost } from './go-api';
 
 // 「按功能路由」那一栏的可操作版：每个功能一个下拉，选这个功能走哪条渠道。
 
@@ -31,7 +32,7 @@ export function FunctionRouting({
   function set(value: string) {
     setErr('');
     start(async () => {
-      const r = await actSetRouting(fn, value);
+      const r = (await goSettingsPost<{ ok: boolean; error?: string }>('/api/app/settings/keys/providers/set-routing', { fn, providerId: value })) ?? await actSetRouting(fn, value);
       if (!r.ok) setErr(r.error ?? (isEn ? 'Setup failed' : '设置失败'));
       router.refresh();
     });

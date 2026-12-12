@@ -27,6 +27,21 @@ export type AiToolView = {
   createdAt: string;
 };
 
+
+// Go 迁移双路：配 NEXT_PUBLIC_BEACON_GO_API 优先走 Go REST，失败/未配/未迁回退原 Server Action。
+async function goApp(path: string, body: unknown): Promise<any> {
+  const base = process.env.NEXT_PUBLIC_BEACON_GO_API;
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api/app/${path}`, {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 501) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
 export function AiToolList({ items, readOnly, supported }: { items: AiToolView[]; readOnly: boolean; supported: boolean }) {
   const { lang } = useI18n();
   const isEn = lang === 'en';
@@ -39,17 +54,17 @@ export function AiToolList({ items, readOnly, supported }: { items: AiToolView[]
     if (readOnly) return [];
     const list: ContextMenuItem[] = [];
     if (t.status !== 'enabled' && supported) {
-      list.push({ key: 'enable', label: isEn ? 'Enable' : '启用', onSelect: () => act(() => actSetAiToolStatus(t.id, 'enabled')) });
+      list.push({ key: 'enable', label: isEn ? 'Enable' : '启用', onSelect: () => act(async () => (await goApp('skills/ai-tools/status', { id: t.id, status: 'enabled' })) ?? (await actSetAiToolStatus(t.id, 'enabled'))) });
     }
     if (t.status === 'enabled') {
-      list.push({ key: 'disable', label: isEn ? 'Disable' : '停用', onSelect: () => act(() => actSetAiToolStatus(t.id, 'disabled')) });
+      list.push({ key: 'disable', label: isEn ? 'Disable' : '停用', onSelect: () => act(async () => (await goApp('skills/ai-tools/status', { id: t.id, status: 'disabled' })) ?? (await actSetAiToolStatus(t.id, 'disabled'))) });
     }
     list.push({
       key: 'delete',
       label: isEn ? 'Delete tool' : '删除工具',
       danger: true,
       confirm: isEn ? 'Click again to delete' : '再点一次，确认删除',
-      onSelect: () => act(() => actDeleteAiTool(t.id)),
+      onSelect: () => act(async () => (await goApp('skills/ai-tools/delete', { id: t.id })) ?? (await actDeleteAiTool(t.id))),
     });
     return list;
   }
@@ -97,16 +112,16 @@ export function AiToolList({ items, readOnly, supported }: { items: AiToolView[]
                 {!readOnly && (
                   <span className="row" style={{ gap: 6 }}>
                     {t.status !== 'enabled' && supported && (
-                      <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => act(() => actSetAiToolStatus(t.id, 'enabled'))}>
+                      <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => act(async () => (await goApp('skills/ai-tools/status', { id: t.id, status: 'enabled' })) ?? (await actSetAiToolStatus(t.id, 'enabled')))}>
                         {isEn ? 'Enable' : '启用'}
                       </button>
                     )}
                     {t.status === 'enabled' && (
-                      <button className="btn btn-sm" disabled={pending} onClick={() => act(() => actSetAiToolStatus(t.id, 'disabled'))}>
+                      <button className="btn btn-sm" disabled={pending} onClick={() => act(async () => (await goApp('skills/ai-tools/status', { id: t.id, status: 'disabled' })) ?? (await actSetAiToolStatus(t.id, 'disabled')))}>
                         {isEn ? 'Disable' : '停用'}
                       </button>
                     )}
-                    <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => act(() => actDeleteAiTool(t.id))}>
+                    <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => act(async () => (await goApp('skills/ai-tools/delete', { id: t.id })) ?? (await actDeleteAiTool(t.id)))}>
                       {isEn ? 'Delete' : '删除'}
                     </button>
                     <RowMoreButton onOpen={(e) => menu.open(e, itemsFor(t))} label={isEn ? 'More actions' : '更多操作'} />
