@@ -300,11 +300,20 @@ func (c *WecomClient) AccessToken(ctx context.Context, corpID, secret string) (s
 	return strOf(data, "access_token"), ""
 }
 
-// SendAppText 应用消息发文本给全员（touser=@all，与 TS text 分支一致）。
+// SendAppText 应用消息发文本（默认 touser=@all，定向回复请用 SendAppTextTo）。
 func (c *WecomClient) SendAppText(ctx context.Context, token, agentID, text string) SendResult {
+	return c.SendAppTextTo(ctx, token, agentID, "@all", text)
+}
+
+// SendAppTextTo 定向发给指定企微用户（toUser 为空时才兜底 @all，避免群发骚扰全公司）。
+func (c *WecomClient) SendAppTextTo(ctx context.Context, token, agentID, toUser, text string) SendResult {
+	target := strings.TrimSpace(toUser)
+	if target == "" {
+		target = "@all"
+	}
 	agent, _ := strconv.Atoi(agentID)
 	status, data, err := c.postJSON(ctx, c.Base+"/cgi-bin/message/send?access_token="+url.QueryEscape(token), nil, map[string]any{
-		"touser": "@all", "msgtype": "text", "agentid": agent,
+		"touser": target, "msgtype": "text", "agentid": agent,
 		"text": map[string]string{"content": text},
 	})
 	if err != nil {
@@ -399,7 +408,7 @@ func (s *PlatformSender) Send(ctx context.Context, key ChatKey, text string) err
 		if errText != "" {
 			return errors.New(errText)
 		}
-		res := s.wecom().SendAppText(ctx, token, creds.AgentID, text)
+		res := s.wecom().SendAppTextTo(ctx, token, creds.AgentID, key.ChatID, text)
 		if !res.OK {
 			return errors.New(res.Error)
 		}

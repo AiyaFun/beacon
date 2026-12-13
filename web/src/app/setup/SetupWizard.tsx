@@ -100,7 +100,7 @@ export function SetupWizard({
   }
 
   return (
-    <div className="app-shell" style={{ maxWidth: 720, margin: '0 auto', padding: 24 }}>
+    <div style={{ width: '100%' }}>
       <div className="card">
         <div className="card-title">{isEn ? 'Beacon · Initialization' : '烽火台 · 初始化'}</div>
         <p className="card-sub">
@@ -137,6 +137,7 @@ export function SetupWizard({
             <div className="field">
               <div className="field-label">{isEn ? 'Setup Token' : '装机口令'}</div>
               <input
+                className="input"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder={isEn ? 'Printed when the installer completed, or in Installation Guide on Desktop' : '安装脚本结束时打印的那一串，也写在桌面的《安装说明》里'}
@@ -154,26 +155,26 @@ export function SetupWizard({
           <>
             <div className="field">
               <div className="field-label">{isEn ? 'Team / Company Name' : '团队 / 公司名称'}</div>
-              <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder={isEn ? 'e.g. Acme Media' : '例如：星野文化'} />
+              <input className="input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder={isEn ? 'e.g. Acme Media' : '例如：星野文化'} />
             </div>
             <div className="field">
               <div className="field-label">{isEn ? 'Admin Name / Handle' : '管理员称呼'}</div>
-              <input value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder={isEn ? 'e.g. Alex' : '例如：老王'} />
+              <input className="input" value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder={isEn ? 'e.g. Alex' : '例如：老王'} />
             </div>
             <div className="field">
               <div className="field-label">{isEn ? 'Local Login Password (min 8 chars)' : '本机登录密码（至少 8 位）'}</div>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={isEn ? 'Use this to log into Beacon later' : '以后就凭它登录这台烽火台'} autoComplete="new-password" />
+              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={isEn ? 'Use this to log into Beacon later' : '以后就凭它登录这台烽火台'} autoComplete="new-password" />
             </div>
             <div className="field">
               <div className="field-label">{isEn ? 'Confirm Password' : '再输一遍'}</div>
-              <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" />
+              <input className="input" type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" />
               {password2 && password !== password2 && (
-                <div className="small" style={{ color: 'var(--red, #b91c1c)', marginTop: 4 }}>
+                <div className="small" style={{ color: 'var(--red)', marginTop: 4 }}>
                   {isEn ? 'Passwords do not match' : '两次输入不一致'}
                 </div>
               )}
             </div>
-            <p className="small" style={{ color: '#64748b', lineHeight: 1.7, marginTop: -4 }}>
+            <p className="small muted" style={{ lineHeight: 1.7, marginBottom: 14 }}>
               {isEn
                 ? 'This is your primary key to the system. Even if Enterprise Apps are configured, keep this safe—it grants access if your Enterprise App is misconfigured or fails.'
                 : '这是你进系统的钥匙：配了企业应用的团队也建议记好——企业应用没配好或失效时，凭它照样能进来。'}
@@ -201,7 +202,7 @@ export function SetupWizard({
             </p>
             <div className="field">
               <div className="field-label">{isEn ? 'Model Vendor' : '模型厂商'}</div>
-              <select value={vendor} onChange={(e) => setVendor(e.target.value)}>
+              <select className="select" value={vendor} onChange={(e) => setVendor(e.target.value)}>
                 {vendors.map((v) => (
                   <option key={v.key} value={v.key}>{v.name}</option>
                 ))}
@@ -209,7 +210,7 @@ export function SetupWizard({
             </div>
             <div className="field">
               <div className="field-label">API Key</div>
-              <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-..." autoComplete="off" />
+              <input className="input" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-..." autoComplete="off" />
             </div>
             <div className="field">
               <div className="field-label">
@@ -217,7 +218,7 @@ export function SetupWizard({
                   ? `Model Name (optional, default: ${vendors.find((v) => v.key === vendor)?.model})`
                   : `模型名（可留空，默认 ${vendors.find((v) => v.key === vendor)?.model}）`}
               </div>
-              <input value={model} onChange={(e) => setModel(e.target.value)} placeholder={isEn ? 'Leave blank for default' : '留空即用默认'} />
+              <input className="input" value={model} onChange={(e) => setModel(e.target.value)} placeholder={isEn ? 'Leave blank for default' : '留空即用默认'} />
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn btn-ghost" onClick={() => setStep(1)}>{isEn ? 'Back' : '上一步'}</button>
@@ -238,7 +239,7 @@ export function SetupWizard({
             </p>
             <div className="field">
               <div className="field-label">{isEn ? 'Enterprise App' : '企业应用'}</div>
-              <select value={oaProvider} onChange={(e) => setOaProvider(e.target.value as OaProvider)}>
+              <select className="select" value={oaProvider} onChange={(e) => setOaProvider(e.target.value as OaProvider)}>
                 {OA.map((o) => (
                   <option key={o.key} value={o.key}>{isEn ? o.nameEn : o.name}</option>
                 ))}
@@ -247,32 +248,32 @@ export function SetupWizard({
             {oaSpec.needsCorp && (
               <div className="field">
                 <div className="field-label">Corp ID</div>
-                <input value={corpId} onChange={(e) => setCorpId(e.target.value)} autoComplete="off" />
+                <input className="input" value={corpId} onChange={(e) => setCorpId(e.target.value)} autoComplete="off" />
               </div>
             )}
             <div className="field">
               <div className="field-label">{oaSpec.idLabel}</div>
-              <input value={appId} onChange={(e) => setAppId(e.target.value)} autoComplete="off" />
+              <input className="input" value={appId} onChange={(e) => setAppId(e.target.value)} autoComplete="off" />
             </div>
             <div className="field">
               <div className="field-label">{oaSpec.secretLabel}</div>
-              <input value={appSecret} onChange={(e) => setAppSecret(e.target.value)} autoComplete="off" />
+              <input className="input" value={appSecret} onChange={(e) => setAppSecret(e.target.value)} autoComplete="off" />
             </div>
             {oaSpec.needsVerify && (
               <>
                 <div className="field">
                   <div className="field-label">{isEn ? 'Verification Token (Event subscription, optional)' : 'Verification Token（事件订阅，可留空）'}</div>
-                  <input value={verificationToken} onChange={(e) => setVerificationToken(e.target.value)} autoComplete="off" />
+                  <input className="input" value={verificationToken} onChange={(e) => setVerificationToken(e.target.value)} autoComplete="off" />
                 </div>
                 <div className="field">
                   <div className="field-label">{isEn ? 'Encrypt Key (Fill only if enabled)' : 'Encrypt Key（开了加密才填）'}</div>
-                  <input value={encryptKeyVal} onChange={(e) => setEncryptKeyVal(e.target.value)} autoComplete="off" />
+                  <input className="input" value={encryptKeyVal} onChange={(e) => setEncryptKeyVal(e.target.value)} autoComplete="off" />
                 </div>
               </>
             )}
             <div className="field">
               <div className="field-label">{isEn ? 'Group Bot Webhook (For outbound notifications, optional)' : '群机器人 Webhook（出站推送用，可留空）'}</div>
-              <input value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
+              <input className="input" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="btn btn-ghost" onClick={() => setStep(2)}>{isEn ? 'Back' : '上一步'}</button>
@@ -286,7 +287,7 @@ export function SetupWizard({
           </>
         )}
 
-        {msg && <p style={{ color: 'var(--red, #e5484d)', marginTop: 12 }}>{msg}</p>}
+        {msg && <div className="banner error" style={{ marginTop: 14 }}><span>{msg}</span></div>}
       </div>
     </div>
   );

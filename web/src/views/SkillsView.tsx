@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { useRefreshVersion } from '@/lib/compat/next-navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { Card, Stat } from '@/components/ui';
+import { Card, Fold, Stat } from '@/components/ui';
 import { HubHeader } from '@/components/HubHeader';
 import { RoleTabs } from '@/components/RoleTabs';
 import { SkillCenter } from '../app/(app)/skills/SkillCenter';
@@ -67,7 +67,7 @@ export default function SkillsView() {
     };
 
     return (
-      <>
+      <div className="page-shell">
         <HubHeader
           title={isEn ? 'Skills & Connectors' : '技能 · 连接器'}
           hint={
@@ -78,7 +78,7 @@ export default function SkillsView() {
           tabs={<RoleTabs active="ability" inline />}
         />
 
-        {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
+        {error && <div className="banner error">{error}</div>}
 
         <Card
           id="abilities"
@@ -109,12 +109,12 @@ export default function SkillsView() {
         >
           <CapabilityTable rows={registry} summary={summary} />
         </Card>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={isEn ? 'Skills & Connectors' : '技能 · 连接器'}
         hint={
@@ -124,13 +124,13 @@ export default function SkillsView() {
         }
         tabs={<RoleTabs active="skill" inline />}
         action={
-          <Link href="/skills?view=abilities" className="btn">
+          <Link href="/skills?view=abilities" className="btn btn-sm">
             {isEn ? 'Manage connectors' : '管理连接器'}
           </Link>
         }
       />
 
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
+      {error && <div className="banner error">{error}</div>}
 
       <SkillCenter skills={skills} readOnly={false} />
 
@@ -144,24 +144,27 @@ export default function SkillsView() {
         </Card>
       )}
 
-      <details className="surface" style={{ padding: '14px 18px', marginTop: 16 }}>
-        <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
-          {isEn
-            ? `Custom Procedures / Recipes / AI Tools (${procedures.length + recipes.length + aiTools.length})`
-            : `自制流程 · 配方 · AI 工具（${procedures.length + recipes.length + aiTools.length} 项）`}
-        </summary>
-        <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="grid-stats">
-            <Stat label={isEn ? 'Installed Skills' : '已启用技能'} value={skills.filter((s: any) => s.enabled !== false).length} />
-            <Stat label={isEn ? 'Procedures' : '操作流程'} value={procedures.length} />
-            <Stat label={isEn ? 'Recipes' : '自动化配方'} value={recipes.length} />
-            <Stat label={isEn ? 'Custom AI Tools' : '自定义 AI 工具'} value={aiTools.length} />
+      <Fold
+        title={isEn ? 'Custom Procedures, Recipes & AI Tools' : '自制流程 · 配方 · AI 工具'}
+          sub={isEn ? 'Advanced automation building blocks' : '进阶可复用自动化组件'}
+          note={
+            <span className="badge badge-gray">
+              {procedures.length + recipes.length + aiTools.length} {isEn ? 'items' : '项'}
+            </span>
+          }
+        >
+          <div className="stack" style={{ gap: 16 }}>
+            <div className="grid-stats" style={{ marginBottom: 0 }}>
+              <Stat label={isEn ? 'Installed Skills' : '已启用技能'} value={skills.filter((s: any) => s.enabled !== false).length} />
+              <Stat label={isEn ? 'Procedures' : '操作流程'} value={procedures.length} />
+              <Stat label={isEn ? 'Recipes' : '自动化配方'} value={recipes.length} />
+              <Stat label={isEn ? 'Custom AI Tools' : '自定义 AI 工具'} value={aiTools.length} />
+            </div>
+            <ProcedureList items={procedures} readOnly={false} />
+            <RecipeList items={recipes} readOnly={false} canRun={true} />
+            <AiToolList items={aiTools} readOnly={false} supported={true} />
           </div>
-          <ProcedureList items={procedures} readOnly={false} />
-          <RecipeList items={recipes} readOnly={false} canRun={true} />
-          <AiToolList items={aiTools} readOnly={false} supported={true} />
-        </div>
-      </details>
-    </>
+        </Fold>
+    </div>
   );
 }

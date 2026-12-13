@@ -128,4 +128,18 @@ func TestPublishPlanWriteSynthetic(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "已发到微博") {
 		t.Fatalf("微博直发: %s", rec.Body.String())
 	}
+
+	// 多平台差异化适配接口 + overrides 落库 + 按 draftId 读计划
+	rec = do(a, "POST", "/api/app/publish/adapt", h, `{"draftId":"d1","platforms":["xiaohongshu","wechat"],"baseTags":["AI效率","自媒体"]}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"xiaohongshu"`) || !strings.Contains(rec.Body.String(), `"3:4"`) || !strings.Contains(rec.Body.String(), `"2.35:1"`) {
+		t.Fatalf("publishAdapt: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = do(a, "POST", "/api/app/publish/plans/create", h, `{"draftId":"d1","platforms":["xiaohongshu"],"aigcConfirmed":true,"overrides":{"xiaohongshu":{"title":"💡 专属标题","content":"小红书定制正文","tags":["效率神器","运营"],"firstComment":"评论区扣1领取","style":"小红书种草体","coverRatio":"3:4","coverFormat":"webp"}}}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("create with overrides: %s", rec.Body.String())
+	}
+	rec = do(a, "POST", "/api/app/publish/plans/read", h, `{"draftId":"d1"}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"效率神器"`) || !strings.Contains(rec.Body.String(), `"3:4"`) || !strings.Contains(rec.Body.String(), `"小红书种草体"`) {
+		t.Fatalf("read by draftId with overrides: %s", rec.Body.String())
+	}
 }

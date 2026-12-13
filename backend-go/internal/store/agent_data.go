@@ -12,6 +12,14 @@ type AgentTopicRow struct {
 	ID, AccountID, Title, Angle, State string
 	TotalScore                         float64
 	Mocked                             bool
+	Rationale                          string
+	Scores                             string
+	SourceType                         string
+	Queue                              string
+	Evidence                           string
+	WindowHint                         string
+	AngleShape                         string
+	BlueSea                            *float64
 }
 
 type AgentDraftRow struct {

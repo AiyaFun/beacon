@@ -76,7 +76,8 @@ export function OnboardingWizard({ initial, lang }: { initial: { niche: string; 
         return;
       }
       setProfileNote(r.profile);
-      setSuggests(await actOnboardingSuggest(niche));
+      const sug = await actOnboardingSuggest(niche);
+      setSuggests(Array.isArray(sug) ? sug : ((sug as any)?.items ?? (sug as any)?.competitors ?? []));
       setStep(2);
     });
   }

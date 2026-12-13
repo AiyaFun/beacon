@@ -32,7 +32,6 @@ export function CustomerSupportCard({ lang: propLang }: { lang?: string } = {}) 
           <Icon.chat size={14} /> {isEn ? 'Contact Support' : '联系在线客服'}
         </button>
       }
-      style={{ marginBottom: 16 }}
     >
       <div style={{ padding: '6px 0' }}>
         <p className="small muted" style={{ lineHeight: 1.6, margin: '0 0 12px' }}>

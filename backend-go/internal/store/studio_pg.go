@@ -228,7 +228,7 @@ func (p *Postgres) MediaCreate(ctx context.Context, rec MediaCreateRec) (string,
 	if meta == "" {
 		meta = "{}"
 	}
-	_, err := p.Pool.Exec(ctx, `INSERT INTO "MediaAsset"(id,"workspaceId","accountId",kind,mime,data,encrypted,size,label,meta,"consentAt","consentVersion") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, rec.WorkspaceID, rec.AccountID, rec.Kind, rec.Mime, rec.Data, rec.Encrypted, rec.Size, rec.Label, meta, consentAt, consentVer)
+	_, err := p.Pool.Exec(ctx, `INSERT INTO "MediaAsset"(id,"workspaceId","accountId","draftId",kind,mime,data,encrypted,size,label,meta,"consentAt","consentVersion") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, rec.WorkspaceID, rec.AccountID, rec.DraftID, rec.Kind, rec.Mime, rec.Data, rec.Encrypted, rec.Size, rec.Label, meta, consentAt, consentVer)
 	return id, err
 }
 func (p *Postgres) MediaDelete(ctx context.Context, ws, id string) (bool, error) {

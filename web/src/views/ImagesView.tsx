@@ -66,14 +66,24 @@ export function ImagesView() {
   const retentionDays = data?.retentionDays ?? COVER_RETENTION_DAYS;
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={dict.tabs.makeTitle}
+        hint={
+          isEn
+            ? 'Generate covers and illustrations matched to your draft and platform aspect ratios'
+            : '按平台尺寸与风格一键生成封面与配图，支持垫图参考与收藏复用'
+        }
         tabs={<MakeTabs active="images" inline />}
         action={
-          <Link href="/material" className="btn">
-            {isEn ? 'Asset Library' : '查看素材库'}
-          </Link>
+          <div className="row" style={{ gap: 8 }}>
+            <Link href="/publish" className="btn btn-sm btn-primary">
+              {isEn ? 'Convert Local Cover →' : '本地封面比例转换 →'}
+            </Link>
+            <Link href="/material" className="btn btn-sm">
+              {isEn ? 'Asset Library' : '查看素材库'}
+            </Link>
+          </div>
         }
       />
 
@@ -118,7 +128,7 @@ export function ImagesView() {
           </li>
         </ul>
       </Fold>
-    </>
+    </div>
   );
 }
 

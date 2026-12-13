@@ -465,9 +465,11 @@ func clampScheduleTime(h, m int, hOK, mOK bool) (int, int) {
 }
 
 func (a *App) createScheduleGo(r *http.Request, ss store.WorkflowsStore, s *store.Session, in scheduleInput) (string, string) {
-	// 与 TS backgroundSchedulerRuns 同口径：仅 BEACON_QUEUE=bullmq|local 视为后台定时在跑。
-	if q := os.Getenv("BEACON_QUEUE"); q != "bullmq" && q != "local" {
-		return "", "这台机器上的后台定时没有在跑，配了也不会到点执行"
+	// 纯 Go 部署走 BEACON_GO_WORKER_ENABLED=1；兼容旧 TS BEACON_QUEUE=bullmq|local。
+	if os.Getenv("BEACON_GO_WORKER_ENABLED") != "1" {
+		if q := os.Getenv("BEACON_QUEUE"); q != "bullmq" && q != "local" {
+			return "", "这台机器上的后台定时没有在跑，配了也不会到点执行"
+		}
 	}
 	count, _ := ss.ScheduleCount(r.Context(), s.WorkspaceID)
 	if count >= 5 {

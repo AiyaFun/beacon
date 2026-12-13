@@ -4,9 +4,8 @@ import { useState, useTransition } from 'react';
 import { Card } from '@/components/ui';
 import { fmtTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
-import { actCheckAllConnections } from './actions';
+import { actCheckAllConnections, type CheckRow, type CheckReport } from './actions';
 import { goSettingsPost } from '../go-api';
-import type { CheckRow } from '@/lib/settings/connectivity';
 
 const STATE_META: Record<CheckRow['state'], { dot: string; labelZh: string; labelEn: string; color: string }> = {
   ok: { dot: 'dot-green', labelZh: '通', labelEn: 'OK', color: 'var(--green)' },
@@ -28,7 +27,7 @@ export function CheckAllCard({ readOnly }: { readOnly: boolean }) {
   function run() {
     setErr('');
     start(async () => {
-      const r = (await goSettingsPost<{ ok: boolean; report?: import('@/lib/settings/connectivity').CheckReport; error?: string }>('/api/app/settings/keys/check-all', {})) ?? await actCheckAllConnections();
+      const r = (await goSettingsPost<{ ok: boolean; report?: CheckReport; error?: string }>('/api/app/settings/keys/check-all', {})) ?? await actCheckAllConnections();
       if (!r.ok || !r.report) {
         setErr(r.error ?? (isEn ? 'Check failed' : '检测失败'));
         return;
@@ -45,7 +44,6 @@ export function CheckAllCard({ readOnly }: { readOnly: boolean }) {
     <Card
       title={isEn ? 'One-Click Connectivity Test' : '一键检测'}
       sub={isEn ? 'Probe all integrations in this workspace · Never sends test messages or generates images' : '逐条探这个工作区的所有接入 · 不发测试消息、不真出图'}
-      style={{ marginBottom: 16 }}
       action={
         <button className="btn btn-sm btn-primary" disabled={pending || readOnly} onClick={run}>
           {pending ? (isEn ? 'Checking…' : '检测中…') : rows ? (isEn ? 'Recheck' : '重新检测') : (isEn ? 'Start Check' : '开始检测')}

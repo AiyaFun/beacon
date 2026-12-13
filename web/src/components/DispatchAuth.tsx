@@ -84,7 +84,7 @@ export function DispatchAuth({
       </button>
 
       {open && (
-        <div className="card dispatch-auth-dropdown" style={{ padding: 14, marginTop: 6, position: 'absolute', top: '100%', left: 0, zIndex: 40, width: 'max-content', maxWidth: 'min(440px, 92vw)', boxShadow: '0 10px 32px rgba(0, 0, 0, 0.14)' }}>
+        <div className="popover-menu dispatch-auth-dropdown" style={{ padding: 14, marginTop: 6, top: '100%', left: 0, width: 'max-content', maxWidth: 'min(440px, 92vw)' }}>
           <label className="row" style={{ gap: 8, alignItems: 'flex-start', cursor: 'pointer', marginBottom: 8 }}>
             <input
               type="radio"

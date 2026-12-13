@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui';
 import { HubHeader } from '@/components/HubHeader';
+import { ClientTabs } from '@/components/MergedGroupTabs';
 import { Icon } from '@/components/icons';
 import type { DesktopBuild, DesktopManifest, ApplianceManifest, DesktopOs } from '@/lib/downloads';
 import { ApplianceUpdateCard } from './ApplianceUpdateCard';
@@ -169,7 +170,7 @@ const I18N = {
     afterInstall: '装好之后',
     afterInstallDesc: '首次打开会问你「连到哪一个烽火台」：连云端账号就是现在这个站点，和浏览器里同一个工作区；连本机整机版要先在这台机器上装过整机版服务。选过一次就记住了，之后直接进。',
     howToUpdate: '怎么更新',
-    howToUpdateDesc: '客户端不会自动更新。有新版时，侧栏会出现一行「客户端有新版」提醒你；回到这一页重新下载，覆盖安装即可（macOS 拖进「应用程序」选替换，Windows 直接装在原位）。你的登录态和本地缓存都留着，装完还是同一个工作区。客户端只是外壳，网页功能本身一直是最新的，不更新客户端也不会少功能——更新带来的是壳自己的修复。',
+    howToUpdateDesc: '1.2.5 起支持应用内自动检测并原地升级；若遇网络受限或需要跨大版本覆盖，也可以随时回到这一页重新下载覆盖安装（macOS 拖进「应用程序」选替换，Windows 直接原位安装）。你的登录态和本地缓存都会保留，装完仍是同一个工作区。',
     
     shaTitle: '校验值（sha256）',
     applianceCardTitle: '整机版与私有化一键部署',
@@ -307,66 +308,17 @@ export function DesktopView({
   };
 
   return (
-    <div style={{ maxWidth: 1040, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* 顶部标题与语言切换 */}
-      <div className="row-between" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-        <HubHeader
-          title={t.pageTitle}
-          hint={t.pageHint}
-          action={
-            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  background: 'var(--surface-2, rgba(127,127,127,0.12))',
-                  padding: '3px 4px',
-                  borderRadius: 20,
-                  border: '1px solid var(--line, rgba(127,127,127,0.2))',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => switchLang('zh')}
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: 12,
-                    fontWeight: lang === 'zh' ? 600 : 400,
-                    borderRadius: 16,
-                    border: 0,
-                    cursor: 'pointer',
-                    background: lang === 'zh' ? 'var(--brand, #ff6a42)' : 'transparent',
-                    color: lang === 'zh' ? '#fff' : 'inherit',
-                    transition: 'all 0.18s ease',
-                  }}
-                >
-                  中文
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchLang('en')}
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: 12,
-                    fontWeight: lang === 'en' ? 600 : 400,
-                    borderRadius: 16,
-                    border: 0,
-                    cursor: 'pointer',
-                    background: lang === 'en' ? 'var(--brand, #ff6a42)' : 'transparent',
-                    color: lang === 'en' ? '#fff' : 'inherit',
-                    transition: 'all 0.18s ease',
-                  }}
-                >
-                  English
-                </button>
-              </div>
-              <Link href="/extension" className="btn btn-sm btn-ghost">
-                <Icon.download size={13} /> {t.extensionBtn}
-              </Link>
-            </div>
-          }
-        />
-      </div>
+    <div className="page-shell">
+      <HubHeader
+        title={lang === 'en' ? 'Apps & Extension' : '插件与客户端'}
+        hint={t.pageHint}
+        tabs={<ClientTabs active="desktop" inline />}
+        action={
+          <Link href="/extension" className="btn btn-sm">
+            <Icon.download size={13} /> {t.extensionBtn}
+          </Link>
+        }
+      />
 
       {/* ════════════════════════════════════════════════════════════════════════
           【置顶第一优先级】核心下载区域 + 平台下载卡片 + 随下即看安装指引

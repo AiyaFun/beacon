@@ -160,7 +160,6 @@ export function AccountSecurityCard({
     <Card
       title={isEn ? 'Account & Security' : '账号与安全'}
       sub={isEn ? 'Bind phone number & WeChat to log in using either method · Supports re-binding & unbinding (keep at least one)' : '绑定手机号与微信后，两种方式都能登录同一账号 · 支持换绑与解绑（至少保留一种登录方式）'}
-      style={{ marginBottom: 16 }}
       action={
         <span className="badge badge-brand" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <Icon.shield size={13} /> {isEn ? 'Login Methods' : '登录方式'}

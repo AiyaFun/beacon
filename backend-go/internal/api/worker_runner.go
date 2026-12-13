@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"iyunci.cn/beacon/internal/agent"
 	"iyunci.cn/beacon/internal/agenttools"
 	"iyunci.cn/beacon/internal/llm"
 	"iyunci.cn/beacon/internal/store"
+	"iyunci.cn/beacon/internal/workflow"
 )
 
 // WorkerRunner 组装 worker 用 Runner（Store 须同时是 AgentRunStore/AgentData）。
@@ -24,9 +26,14 @@ func (a *App) WorkerRunner() *agent.Runner {
 	data, _ := a.Store.(store.AgentData)
 	wf, _ := a.Store.(store.WorkflowsStore)
 	runner := &agent.Runner{Store: rs}
+	type cachedGateway struct {
+		gw  *llm.Gateway
+		res *llm.Resolver
+		at  time.Time
+	}
 	var mu sync.Mutex
-	gateways := map[string]*llm.Gateway{}
-	resolvers := map[string]*llm.Resolver{}
+	gateways := map[string]cachedGateway{}
+	const gatewayTTL = 5 * time.Minute
 	tenantOf := func(ctx context.Context, workspaceID string) (string, bool) {
 		tws, ok := a.Store.(interface {
 			TenantOfWorkspace(context.Context, string) (string, error)
@@ -50,10 +57,9 @@ func (a *App) WorkerRunner() *agent.Runner {
 			return llm.Result{}, fmt.Errorf("worker completer: workspace %s 的租户解析失败", rec.WorkspaceID)
 		}
 		mu.Lock()
-		gw, res, cached := gateways[tenant], resolvers[tenant], false
-		if gw != nil {
-			cached = true
-		}
+		entry, okCache := gateways[tenant]
+		cached := okCache && entry.gw != nil && time.Since(entry.at) < gatewayTTL
+		gw, res := entry.gw, entry.res
 		mu.Unlock()
 		if !cached {
 			sess := &store.Session{TenantID: tenant, WorkspaceID: rec.WorkspaceID, AccountID: rec.AccountID, MemberID: rec.MemberID}
@@ -62,7 +68,7 @@ func (a *App) WorkerRunner() *agent.Runner {
 				return llm.Result{}, fmt.Errorf("worker completer: 租户 %s 无可用模型渠道（需 BEACON_DEFAULT_LLM_* 或 BYOK）", tenant)
 			}
 			mu.Lock()
-			gateways[tenant], resolvers[tenant] = g, r
+			gateways[tenant] = cachedGateway{gw: g, res: r, at: time.Now()}
 			gw, res = g, r
 			mu.Unlock()
 		}
@@ -101,12 +107,8 @@ func (a *App) WorkerRunner() *agent.Runner {
 	return runner
 }
 
-// StartScheduledForWorker run_scheduled_agents 的起跑面：
-// task 类走 dispatchPresetRun 同路；workflow 类如实报未接（不在此假跑）。
+// StartScheduledForWorker run_scheduled_agents 的起跑面：支持 task 与 workflow 两类定时目标。
 func (a *App) StartScheduledForWorker(ctx context.Context, row store.ScheduleTickRow) error {
-	if row.TargetKind != "task" || row.TaskPresetID == nil || *row.TaskPresetID == "" {
-		return fmt.Errorf("定时起跑：目标类型 %s 的起跑面未接（仅 task 类已接）", row.TargetKind)
-	}
 	tws, ok := a.Store.(interface {
 		TenantOfWorkspace(context.Context, string) (string, error)
 	})
@@ -131,10 +133,48 @@ func (a *App) StartScheduledForWorker(ctx context.Context, row store.ScheduleTic
 			}
 		}
 	}
-	p := &store.APIPrincipal{TenantID: tenant, WorkspaceID: row.WorkspaceID, AccountID: row.AccountID, MemberID: memberID, Role: "owner", Status: "active"}
-	_, derr := a.dispatchPresetRun(ctx, p, *row.TaskPresetID, "schedule", "", &row.ID)
-	if derr != "" {
-		return fmt.Errorf("%s", derr)
+	if row.TargetKind == "task" && row.TaskPresetID != nil && *row.TaskPresetID != "" {
+		p := &store.APIPrincipal{TenantID: tenant, WorkspaceID: row.WorkspaceID, AccountID: row.AccountID, MemberID: memberID, Role: "owner", Status: "active"}
+		_, derr := a.dispatchPresetRun(ctx, p, *row.TaskPresetID, "schedule", "", &row.ID)
+		if derr != "" {
+			return fmt.Errorf("%s", derr)
+		}
+		return nil
 	}
-	return nil
+	if row.TargetKind == "workflow" && row.TemplateID != nil && *row.TemplateID != "" {
+		ws, ok1 := a.Store.(store.WorkflowsStore)
+		writeStore, ok2 := a.Store.(store.WorkflowRunWriteStore)
+		if !ok1 || !ok2 {
+			return fmt.Errorf("定时起跑：工作流存储未接")
+		}
+		tpl, _ := ws.TemplateVisible(ctx, tenant, *row.TemplateID, false)
+		if tpl == nil {
+			return fmt.Errorf("定时起跑：模板 %s 不存在", *row.TemplateID)
+		}
+		sess := &store.Session{TenantID: tenant, WorkspaceID: row.WorkspaceID, AccountID: row.AccountID, MemberID: memberID, Role: "owner"}
+		if tpl.Mode == "autonomous" {
+			p := sessionPrincipal(sess)
+			_, derr := a.dispatchAutonomousTemplate(ctx, p, tpl, tpl.Description, "schedule", &row.ID)
+			if derr != "" {
+				return fmt.Errorf("%s", derr)
+			}
+			return nil
+		}
+		steps := workflow.ParseSteps(tpl.Steps)
+		if len(steps) == 0 {
+			return fmt.Errorf("定时起跑：模板 %s 没有步骤", tpl.Name)
+		}
+		runner := &workflow.Runner{Store: writeStore, Executor: a.workflowExecutorFor(sess)}
+		run, rerr := runner.Start(ctx, store.WorkflowRunRow{
+			ID: newRunID(), WorkspaceID: row.WorkspaceID, AccountID: row.AccountID, TemplateID: tpl.ID,
+		}, steps)
+		if rerr != nil {
+			return rerr
+		}
+		if run != nil && run.Status != "done" && run.Error != nil {
+			return fmt.Errorf("%s", *run.Error)
+		}
+		return nil
+	}
+	return fmt.Errorf("定时起跑：目标类型 %s 缺少有效目标 ID", row.TargetKind)
 }

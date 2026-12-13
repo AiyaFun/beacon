@@ -70,7 +70,7 @@ export function DesktopBrowserUsePrompt() {
   if (status.registered && status.lastError && !revoked) {
     return (
       <div className="card" role="status" data-testid="desktop-browser-use-error"
-        style={{ margin: '0 0 12px', padding: '10px 14px', borderLeft: '3px solid var(--red)' }}>
+        style={{ margin: '0 0 12px', padding: '10px 14px', borderColor: 'color-mix(in srgb, var(--red) 35%, var(--border))', background: 'color-mix(in srgb, var(--red-soft) 50%, var(--surface))' }}>
         <div className="small" style={{ lineHeight: 1.7 }}>
           <b>{isEn ? 'Browser Use is temporarily stopped: ' : '浏览器操作暂时跑不动：'}</b>{status.lastError}
         </div>
@@ -100,7 +100,7 @@ export function DesktopBrowserUsePrompt() {
 
   return (
     <div className="card" role="dialog" aria-label={isEn ? 'Browser Use Permission' : '浏览器操作权限'} data-testid="desktop-browser-use-prompt"
-      style={{ margin: '0 0 12px', padding: '12px 14px', borderLeft: '3px solid var(--brand, #f26b3a)' }}>
+      style={{ margin: '0 0 12px', padding: '12px 14px', borderColor: 'color-mix(in srgb, var(--brand) 30%, var(--border))', background: 'color-mix(in srgb, var(--brand-soft) 35%, var(--surface))' }}>
       <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 260 }}>
           <div style={{ fontWeight: 600, marginBottom: 2 }}>{isEn ? 'Allow this client to perform browser collection?' : '允许这台客户端操作浏览器采集？'}</div>

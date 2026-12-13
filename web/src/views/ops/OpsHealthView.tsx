@@ -1,9 +1,10 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { PageHead, Card, Stat } from '@/components/ui';
-import { OpsNav } from '../../app/(ops)/OpsNav';
+import { Card, Empty } from '@/components/ui';
+import { OpsShell } from '@/components/OpsShell';
 import NotFound from '@/components/NotFound';
 
 export default function OpsHealthView() {
@@ -25,10 +26,18 @@ export default function OpsHealthView() {
         } else {
           const items: any[] = [];
           for (const s of res.sourceBoard || []) {
-            items.push({ name: s.name || s.source || '数据源', ok: s.ok !== false, detail: s.detail || s.status || '' });
+            items.push({
+              name: s.name || s.source || '数据源',
+              status: s.ok !== false ? 'ok' : 'warn',
+              detail: s.detail || s.status || '',
+            });
           }
           for (const j of res.failedJobs || []) {
-            items.push({ name: `失败任务: ${j.name || j.jobName || ''}`, ok: false, detail: j.error || '' });
+            items.push({
+              name: `失败任务: ${j.name || j.jobName || ''}`,
+              status: 'warn',
+              lastError: j.error || '',
+            });
           }
           setHealth(items);
         }
@@ -61,51 +70,48 @@ export default function OpsHealthView() {
   }
 
   return (
-    <div className="ops-shell" style={{ padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
-      <header className="ops-header" style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 16 }}>{isEn ? 'Beacon · Ops Console' : '烽火台 · 平台运维台'}</strong>
-        <span className="badge badge-red">{isEn ? 'Cross-Tenant' : '跨租户 · 平台级'}</span>
-        <OpsNav />
-        <Link className="btn btn-sm btn-ghost" href="/" style={{ marginLeft: 'auto' }}>
-          {isEn ? 'Back to App' : '返回前台'}
-        </Link>
-      </header>
-
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <PageHead
-        title={isEn ? 'Ingest Health' : '采集与执行器健康'}
-        desc={isEn ? 'System-wide crawler performance and source stability' : '跨平台数据采集成功率与错误指标'}
-      />
-
+    <OpsShell
+      title={isEn ? 'Ingest Health' : '采集与执行器健康'}
+      hint={isEn ? 'System-wide crawler performance and source stability' : '跨平台数据采集成功率与错误指标'}
+      error={error}
+    >
       <Card title={isEn ? 'Platform Ingest Nodes' : '采集监控节点'}>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{isEn ? 'Node / Platform' : '平台 / 节点'}</th>
-                <th>{isEn ? 'Status' : '健康状态'}</th>
-                <th>{isEn ? 'Success Rate (24h)' : '24小时成功率'}</th>
-                <th>{isEn ? 'Recent Errors' : '最近异常'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {health.map((h: any, idx: number) => (
-                <tr key={idx}>
-                  <td><strong>{h.platform || h.name}</strong></td>
-                  <td>
-                    <span className={`badge ${h.status === 'ok' ? 'badge-green' : 'badge-amber'}`}>
-                      {h.status === 'ok' ? (isEn ? 'Healthy' : '健康') : (isEn ? 'Degraded' : '告警')}
-                    </span>
-                  </td>
-                  <td>{h.successRate ?? '99.5%'}</td>
-                  <td>{h.lastError || (isEn ? 'None' : '无')}</td>
+        {health.length === 0 ? (
+          <Empty text={isEn ? 'No health items reported.' : '暂无健康监控节点记录'} />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{isEn ? 'Node / Platform' : '平台 / 节点'}</th>
+                  <th>{isEn ? 'Status' : '健康状态'}</th>
+                  <th>{isEn ? 'Success Rate (24h)' : '24小时成功率'}</th>
+                  <th>{isEn ? 'Recent Errors' : '最近异常'}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {health.map((h: any, idx: number) => {
+                  const ok = h.status === 'ok' || h.ok === true;
+                  return (
+                    <tr key={idx}>
+                      <td>
+                        <strong>{h.platform || h.name}</strong>
+                      </td>
+                      <td>
+                        <span className={`badge ${ok ? 'badge-green' : 'badge-amber'}`}>
+                          {ok ? (isEn ? 'Healthy' : '健康') : (isEn ? 'Degraded' : '告警')}
+                        </span>
+                      </td>
+                      <td>{h.successRate ?? '99.5%'}</td>
+                      <td className="small muted">{h.lastError || h.detail || (isEn ? 'None' : '无')}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
-    </div>
+    </OpsShell>
   );
 }

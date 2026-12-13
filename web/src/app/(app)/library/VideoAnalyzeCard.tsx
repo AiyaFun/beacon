@@ -360,17 +360,7 @@ export function VideoAnalyzeCard({ hasArkChannel }: { hasArkChannel: boolean }) 
               gap: 12,
             }}
           >
-            <div
-              style={{
-                width: 18,
-                height: 18,
-                borderRadius: '50%',
-                border: '2px solid var(--primary)',
-                borderTopColor: 'transparent',
-                animation: 'spin 1s linear infinite',
-                flexShrink: 0,
-              }}
-            />
+            <div className="loading-spinner" />
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600 }}>{phase.hint || (isEn ? 'AI multimodal video reasoning in progress' : 'AI 多模态画面推理中')}…</div>
               <div className="muted" style={{ marginTop: 2 }}>
@@ -389,14 +379,6 @@ export function VideoAnalyzeCard({ hasArkChannel }: { hasArkChannel: boolean }) 
           </div>
         )}
       </div>
-
-      <style jsx>{`
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-      `}</style>
     </Card>
   );
 }

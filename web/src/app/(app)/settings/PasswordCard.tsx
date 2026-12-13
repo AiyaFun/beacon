@@ -39,16 +39,16 @@ export function PasswordCard({ hasPassword }: { hasPassword: boolean }) {
         {hasPassword && (
           <div className="field" style={{ margin: 0 }}>
             <div className="field-label">{isEn ? 'Current Password' : '当前密码'}</div>
-            <input type="password" value={oldPwd} onChange={(e) => setOldPwd(e.target.value)} autoComplete="current-password" />
+            <input className="input" type="password" value={oldPwd} onChange={(e) => setOldPwd(e.target.value)} autoComplete="current-password" />
           </div>
         )}
         <div className="field" style={{ margin: 0 }}>
           <div className="field-label">{isEn ? 'New Password (at least 8 chars)' : '新密码（至少 8 位）'}</div>
-          <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" />
+          <input className="input" type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" />
         </div>
         <div className="field" style={{ margin: 0 }}>
           <div className="field-label">{isEn ? 'Confirm Password' : '再输一遍'}</div>
-          <input type="password" value={pwd2} onChange={(e) => setPwd2(e.target.value)} autoComplete="new-password" />
+          <input className="input" type="password" value={pwd2} onChange={(e) => setPwd2(e.target.value)} autoComplete="new-password" />
           {pwd2 && pwd !== pwd2 && <div className="small" style={{ color: 'var(--red)', marginTop: 4 }}>{isEn ? 'Passwords do not match' : '两次输入不一致'}</div>}
         </div>
         {msg && <div className="small" style={{ color: msg.ok ? 'var(--green)' : 'var(--red)' }}>{msg.text}</div>}

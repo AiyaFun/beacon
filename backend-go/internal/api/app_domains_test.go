@@ -78,8 +78,13 @@ func TestApiTokenSaasGate(t *testing.T) {
 	a.Cfg.Edition = "saas"
 	h := seedSession(mem)
 	rec := do(a, "POST", "/api/app/settings/api-tokens", h, `{"label":"x"}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"token":"bck_`) {
+		t.Fatalf("SaaS 开放 MCP 后应正常签发 bck_ 令牌: %s", rec.Body.String())
+	}
+	t.Setenv("BEACON_PUBLIC_API_DISABLED", "1")
+	rec = do(a, "POST", "/api/app/settings/api-tokens", h, `{"label":"y"}`)
 	if !strings.Contains(rec.Body.String(), "SaaS 版不提供对外调用令牌") {
-		t.Fatalf("SaaS 文案 %s", rec.Body.String())
+		t.Fatalf("显式关闭对外 API 时应拦截: %s", rec.Body.String())
 	}
 }
 

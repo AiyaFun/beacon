@@ -73,7 +73,7 @@ export default function TopicsTodayView() {
     : { rising: '上升中', peak: '峰值', decay: '降温', cooling: '降温', faded: '已退' };
 
   return (
-    <div className="pub-page" style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 16px 60px' }}>
+    <div className="page-shell">
       <HubHeader
         title={en ? `Today’s topics · ${todayStr}` : `今日选题榜 · ${todayStr}`}
         hint={
@@ -90,7 +90,6 @@ export default function TopicsTodayView() {
             ? 'Same story trending on ≥2 sources. Get there before it reaches your platform.'
             : '同一件事已在两个以上榜单同时出现——它到你的平台之前，还有一段窗口'
         }
-        style={{ marginBottom: 16 }}
       >
         {clusters.length === 0 ? (
           <Empty icon="📡" text={en ? 'Clustering has not run today yet.' : '今天的话题聚类还没跑过，稍后再来。'} />
@@ -148,7 +147,6 @@ export default function TopicsTodayView() {
             <button type="submit" className="btn btn-sm">{en ? 'Switch' : '换赛道'}</button>
           </form>
         }
-        style={{ marginBottom: 16 }}
       >
         <div className="row wrap" style={{ gap: 6, marginBottom: 12 }}>
           {PRESET_NICHES.map((n) => (
@@ -179,7 +177,6 @@ export default function TopicsTodayView() {
       <Card
         title={en ? 'Calendar nodes in the next 30 days' : '三十天内的流量节点'}
         sub={en ? 'Predictable every year. Win by preparing early.' : '每年确定会来的节点，赢在提前量'}
-        style={{ marginBottom: 16 }}
       >
         {nodes.length === 0 ? (
           <div className="small muted">{en ? 'No known node in the next 30 days.' : '未来 30 天没有已登记的节点。'}</div>

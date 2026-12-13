@@ -58,10 +58,11 @@ export function NavList({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: () 
     <nav>
       {nav.map((group) => {
         const hasActive = groupHasActive(group, pathname);
-        const open = manual[group.title] ?? (!group.collapsed || hasActive);
+        const defaultOpen = group.title === '内容板块' ? true : !group.collapsed;
+        const open = manual[group.title] ?? (defaultOpen || hasActive);
         const displayTitle = getGroupTitle(group.title);
         return (
-          <div className="nav-group" key={group.title}>
+          <div className={`nav-group${group.title ? ' nav-group-named' : ''}`} key={group.title}>
             {group.collapsed ? (
               <button
                 type="button"

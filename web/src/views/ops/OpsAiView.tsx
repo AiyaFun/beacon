@@ -1,10 +1,11 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { PageHead, Card, Empty } from '@/components/ui';
-import { OpsNav } from '../../app/(ops)/OpsNav';
-import { actCreatePlatformProvider, actDeletePlatformProvider, actTogglePlatformProvider } from '../../app/(ops)/ops/ai/actions';
+import { Card, Empty } from '@/components/ui';
+import { OpsShell } from '@/components/OpsShell';
+import { actDeletePlatformProvider, actTogglePlatformProvider } from '../../app/(ops)/ops/ai/actions';
 import NotFound from '@/components/NotFound';
 
 export default function OpsAiView() {
@@ -51,7 +52,7 @@ export default function OpsAiView() {
   }
 
   const handleDelete = async (id: string) => {
-    if (confirm('确认删除此平台级渠道？')) {
+    if (window.confirm(isEn ? 'Delete this platform provider?' : '确认删除此平台级渠道？')) {
       await actDeletePlatformProvider(id);
       loadData();
     }
@@ -63,23 +64,11 @@ export default function OpsAiView() {
   };
 
   return (
-    <div className="ops-shell" style={{ padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
-      <header className="ops-header" style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 16 }}>{isEn ? 'Beacon · Ops Console' : '烽火台 · 平台运维台'}</strong>
-        <span className="badge badge-red">{isEn ? 'Cross-Tenant' : '跨租户 · 平台级'}</span>
-        <OpsNav />
-        <Link className="btn btn-sm btn-ghost" href="/" style={{ marginLeft: 'auto' }}>
-          {isEn ? 'Back to App' : '返回前台'}
-        </Link>
-      </header>
-
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <PageHead
-        title={isEn ? 'Global AI Providers' : '全域 AI 模型配置'}
-        desc={isEn ? 'Platform-level model providers & default routing' : '平台内置的大模型默认渠道池'}
-      />
-
+    <OpsShell
+      title={isEn ? 'Global AI Providers' : '全域 AI 模型配置'}
+      hint={isEn ? 'Platform-level model providers & default routing' : '平台内置的大模型默认渠道池'}
+      error={error}
+    >
       <Card title={isEn ? 'Platform Providers' : '平台渠道列表'}>
         {providers.length === 0 ? (
           <Empty text={isEn ? 'No platform providers configured.' : '暂无平台级模型渠道'} />
@@ -99,31 +88,30 @@ export default function OpsAiView() {
               <tbody>
                 {providers.map((p: any) => (
                   <tr key={p.id}>
-                    <td><strong>{p.label}</strong></td>
+                    <td>
+                      <strong>{p.label}</strong>
+                    </td>
                     <td>{p.vendor}</td>
-                    <td><code>{p.model}</code></td>
-                    <td><span className="badge badge-gray">{p.region || 'cn'}</span></td>
+                    <td>
+                      <code>{p.model}</code>
+                    </td>
+                    <td>
+                      <span className="badge badge-gray">{p.region || 'cn'}</span>
+                    </td>
                     <td>
                       <span className={`badge ${p.enabled ? 'badge-green' : 'badge-gray'}`}>
                         {p.enabled ? (isEn ? 'Enabled' : '启用') : (isEn ? 'Disabled' : '禁用')}
                       </span>
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ marginRight: 8 }}
-                        onClick={() => handleToggle(p.id, p.enabled)}
-                      >
-                        {p.enabled ? (isEn ? 'Disable' : '停用') : (isEn ? 'Enable' : '启用')}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => handleDelete(p.id)}
-                      >
-                        {isEn ? 'Delete' : '删除'}
-                      </button>
+                      <div className="row" style={{ gap: 8 }}>
+                        <button type="button" className="btn btn-sm" onClick={() => handleToggle(p.id, p.enabled)}>
+                          {p.enabled ? (isEn ? 'Disable' : '停用') : (isEn ? 'Enable' : '启用')}
+                        </button>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(p.id)}>
+                          {isEn ? 'Delete' : '删除'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -132,6 +120,6 @@ export default function OpsAiView() {
           </div>
         )}
       </Card>
-    </div>
+    </OpsShell>
   );
 }

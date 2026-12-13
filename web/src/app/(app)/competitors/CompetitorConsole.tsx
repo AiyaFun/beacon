@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { platformName, platformColor, PLATFORM_LIST } from '@/lib/constants';
 import { fmtNum, relTime } from '@/lib/format';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { AddCompetitorForm } from './AddCompetitorForm';
 import { ActionButton } from '@/components/ActionButton';
 import { useContextMenu, RowMoreButton, type ContextMenuItem } from '@/components/ContextMenu';
@@ -107,7 +107,7 @@ export function CompetitorConsole({
             </ActionButton>
             <button
               type="button"
-              className="btn primary"
+              className="btn btn-sm btn-primary"
               onClick={() => setShowManageModal(true)}
             >
               {isEn ? 'Add Competitor' : '添加同行账号'}
@@ -397,34 +397,30 @@ export function CompetitorConsole({
           onClose={() => setShowManageModal(false)}
           label={isEn ? 'Manage Monitored Accounts' : '管理同行账号'}
         >
-          <div
-            className="surface"
-            style={{
-              maxWidth: 720,
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: 14,
-              padding: 24,
-              border: '1px solid var(--border)',
-            }}
-            onClick={(e) => e.stopPropagation()}
+          <DialogCard
+            size="lg"
+            title={isEn ? 'Manage Monitored Accounts' : '监控账号管理'}
+            subtitle={isEn ? 'Subscribe to benchmark creator profiles across platforms' : '添加跨平台对标同行账号，或管理已订阅的监控列表'}
+            onClose={() => setShowManageModal(false)}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              <button type="button" className="btn btn-sm" onClick={() => setShowManageModal(false)}>
+                {isEn ? 'Done' : '完成'}
+              </button>
+            }
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0 }}>{isEn ? 'Manage Monitored Accounts' : '监控账号管理'}</h3>
-              <button className="btn small ghost" onClick={() => setShowManageModal(false)}>✕</button>
-            </div>
-
             {/* 添加表单 */}
-            <div style={{ marginBottom: 20, padding: 16, background: 'var(--surface-2)', borderRadius: 10 }}>
-              <h4 style={{ margin: '0 0 10px' }}>{isEn ? 'Add Competitor Account' : '添加同行对标账号'}</h4>
+            <div style={{ padding: 16, background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 12 }}>
+              <div className="field-label" style={{ marginBottom: 10 }}>{isEn ? 'Add Competitor Account' : '添加同行对标账号'}</div>
               {wechatQuotaNote}
               <AddCompetitorForm sourceStatus={sourceStatus} />
             </div>
 
             {/* 账号清单 */}
             <div>
-              <h4 style={{ margin: '0 0 10px' }}>{isEn ? 'Existing Monitored Accounts' : '已添加账号列表'} ({accounts.length})</h4>
+              <div className="field-label" style={{ marginBottom: 10 }}>
+                {isEn ? 'Existing Monitored Accounts' : '已添加账号列表'} ({accounts.length})
+              </div>
               <div style={{ display: 'grid', gap: 8 }}>
                 {accounts.map((r) => (
                   <div
@@ -433,14 +429,15 @@ export function CompetitorConsole({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '10px 12px',
+                      gap: 12,
+                      padding: '10px 14px',
                       background: 'var(--surface)',
                       border: '1px solid var(--border)',
-                      borderRadius: 8,
+                      borderRadius: 10,
                     }}
                   >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span className="badge" style={{ background: 'var(--surface-2)', color: platformColor(r.platform) }}>
                           {platformName(r.platform, lang)}
                         </span>
@@ -460,7 +457,7 @@ export function CompetitorConsole({
                 ))}
               </div>
             </div>
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

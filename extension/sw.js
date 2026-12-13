@@ -349,9 +349,16 @@ async function fetchPublishTasks(platform) {
   const { host, token } = await getConfig();
   if (!token) return { ok: false, error: '请先在插件设置里填写采集令牌' };
   try {
-    const res = await apiFetch(`${host}/api/publish/tasks?platform=${encodeURIComponent(platform || '')}`, {
+    const q = encodeURIComponent(platform || '');
+    // 优先走非破坏性 peek 接口预览待填稿件，避免在创作后台打开悬浮框时误锁任务、饿死本地发布器
+    let res = await apiFetch(`${host}/api/publish/tasks/peek?platform=${q}`, {
       headers: { 'x-beacon-ingest-token': token },
     });
+    if (res.status === 404) {
+      res = await apiFetch(`${host}/api/publish/tasks?platform=${q}`, {
+        headers: { 'x-beacon-ingest-token': token },
+      });
+    }
     const data = await res.json().catch(() => ({}));
     return res.ok ? { ok: true, tasks: data.tasks || [] } : { ok: false, error: data.error || `HTTP ${res.status}` };
   } catch (e) {

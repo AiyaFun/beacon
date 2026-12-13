@@ -45,6 +45,8 @@ func (a *App) Router() *httpx.Router {
 	// 云磁统一平台接入（账号中心、Webhook 事件）
 	r.Add("POST", "/api/app/platform-events", a.platformEvents)
 	r.Add("GET", "/api/app/auth/platform-login", a.platformLoginRedirect)
+	r.Add("POST", "/api/app/auth/platform-send-code", a.platformSendCode)
+	r.Add("POST", "/api/app/auth/platform-verify-code", a.platformVerifyCode)
 	r.Add("POST", "/api/app/auth/platform-token", a.platformTokenExchange)
 	r.Add("GET", "/auth/callback", a.platformOAuthCallback)
 	r.Add("GET", "/v1/oauth/wechat/callback", a.platformWechatCallbackBridge)
@@ -268,6 +270,7 @@ func (a *App) Router() *httpx.Router {
 	r.Add("GET", "/api/ingest/recipe", a.recipeGet)
 	r.Add("POST", "/api/ingest/recipe", a.recipePost)
 	r.Add("GET", "/api/publish/tasks", a.publishTasks)
+	r.Add("GET", "/api/publish/tasks/peek", a.publishTasksPeek)
 	r.Add("POST", "/api/publish/receipt", a.publishReceipt)
 	r.Add("GET", "/api/v1/runs", a.v1RunsList)
 	r.Add("POST", "/api/v1/runs", a.v1RunsCreate)
@@ -310,6 +313,7 @@ func (a *App) Router() *httpx.Router {
 	r.Add("GET", "/api/app/publish/overview", a.publishOverview)
 	r.Add("POST", "/api/app/publish/task-receipt", a.publishTaskReceipt)
 	r.Add("POST", "/api/app/publish/plans/create", a.publishPlanCreate)
+	r.Add("POST", "/api/app/publish/adapt", a.publishAdapt)
 	r.Add("POST", "/api/app/publish/plans/read", a.publishPlanRead)
 	r.Add("POST", "/api/app/publish/api-run", a.publishAPIRun)
 	r.Add("GET", "/app-spa/publish", a.spaPublishPage)
@@ -333,8 +337,12 @@ func (a *App) Router() *httpx.Router {
 	r.Add("POST", "/api/app/persona/memory/add", a.personaMemoryAdd)
 	r.Add("POST", "/api/app/persona/memory/update", a.personaMemoryUpdate)
 	r.Add("POST", "/api/app/persona/memory/delete", a.personaMemoryDelete)
-	r.Add("POST", "/api/app/persona/coldstart", a.personaLLMGate)
-	r.Add("POST", "/api/app/persona/optimize-memory", a.personaLLMGate)
+	r.Add("POST", "/api/app/persona/learn-samples", a.personaLearnSamples)
+	r.Add("POST", "/api/app/persona/coldstart", a.personaColdStartSeed)
+	r.Add("POST", "/api/app/persona/optimize-memory", a.personaOptimize)
+	r.Add("POST", "/api/app/toolkit/hooks", a.toolkitHooks)
+	r.Add("POST", "/api/app/toolkit/teardown", a.toolkitTeardown)
+	r.Add("POST", "/api/app/toolkit/calendar", a.toolkitCalendar)
 	r.Add("GET", "/app-spa/persona", a.spaPersonaPage)
 	r.Add("GET", "/api/app/ops/overview", a.opsOverview)
 	r.Add("GET", "/api/app/ops/tenants", a.opsTenantsPage)
@@ -385,6 +393,7 @@ func (a *App) Router() *httpx.Router {
 	r.Add("POST", "/api/app/library/clip", a.libraryClip)
 	r.Add("POST", "/api/app/library/mine-questions", a.libraryMineQuestions)
 	r.Add("POST", "/api/app/library/archive", a.librarySetState("archived", false))
+	r.Add("POST", "/api/app/library/adopt", a.librarySetState("adopted", false))
 	r.Add("POST", "/api/app/library/restore", a.librarySetState("open", true))
 	r.Add("POST", "/api/app/library/delete", a.libraryDelete)
 	r.Add("GET", "/api/app/library/overview", a.libraryOverview)
@@ -463,6 +472,7 @@ func (a *App) Router() *httpx.Router {
 	r.Add("GET", "/topics", a.pageSPA(a.spaTopicsPage))
 	r.Add("GET", "/data", a.pageSPA(a.spaDataPage))
 	r.Add("GET", "/studio", a.pageSPA(a.spaStudioPage))
+	r.Add("GET", "/toolkit", a.pageSPA(a.spaStudioPage))
 	r.Add("GET", "/battle", a.pageSPA(a.spaSmallPage))
 	r.Add("GET", "/desktop", a.pageSPA(a.spaSmallPage))
 	r.Add("GET", "/extension", a.pageSPA(a.spaSmallPage))
@@ -652,15 +662,21 @@ func (a *App) ingestTasksGet(w http.ResponseWriter, r *http.Request, _ map[strin
 		return
 	}
 	if t == nil {
-		httpx.JSON(w, 200, map[string]any{"ok": true, "task": nil, "supports": []string{"need_login"}})
+		httpx.JSON(w, 200, map[string]any{"ok": true, "task": nil, "supports": []string{}})
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"ok": true, "task": t, "supports": []string{"need_login"}})
+	httpx.JSON(w, 200, map[string]any{"ok": true, "task": t, "supports": []string{}})
 }
 
 var BrowserKinds = map[string]bool{"collect_competitor": true, "collect_self_profile": true, "collect_self_backend": true, "collect_self_recipe": true, "collect_competitor_recipe": true, "open_and_read": true}
 
 func (a *App) publishTasks(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+	a.publishTasksResp(w, r, true)
+}
+func (a *App) publishTasksPeek(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+	a.publishTasksResp(w, r, false)
+}
+func (a *App) publishTasksResp(w http.ResponseWriter, r *http.Request, claim bool) {
 	au, ok := a.requireIngest(w, r)
 	if !ok {
 		return
@@ -669,7 +685,15 @@ func (a *App) publishTasks(w http.ResponseWriter, r *http.Request, _ map[string]
 	if au.TokenID != nil {
 		claimer = *au.TokenID
 	}
-	rows, err := a.Store.ClaimPublishTasks(r.Context(), au.Workspace.ID, claimer, r.URL.Query().Get("platform"), 20)
+	var (
+		rows []store.PublishTask
+		err  error
+	)
+	if claim {
+		rows, err = a.Store.ClaimPublishTasks(r.Context(), au.Workspace.ID, claimer, r.URL.Query().Get("platform"), 20)
+	} else {
+		rows, err = a.Store.PeekPublishTasks(r.Context(), au.Workspace.ID, r.URL.Query().Get("platform"), 20)
+	}
 	if err != nil {
 		httpx.JSON(w, 500, map[string]any{"ok": false, "error": "internal error"})
 		return
@@ -683,6 +707,10 @@ func (a *App) publishTasks(w http.ResponseWriter, r *http.Request, _ map[string]
 		Tags         []string `json:"tags"`
 		Topics       []string `json:"topics"`
 		FirstComment string   `json:"firstComment"`
+		Style        string   `json:"style,omitempty"`
+		CoverURL     string   `json:"coverUrl,omitempty"`
+		CoverRatio   string   `json:"coverRatio,omitempty"`
+		CoverFormat  string   `json:"coverFormat,omitempty"`
 	}
 	list := []out{}
 	for _, t := range rows {
@@ -690,6 +718,10 @@ func (a *App) publishTasks(w http.ResponseWriter, r *http.Request, _ map[string]
 			Tags         []string `json:"tags"`
 			Topics       []string `json:"topics"`
 			FirstComment string   `json:"firstComment"`
+			Style        string   `json:"style"`
+			CoverURL     string   `json:"coverUrl"`
+			CoverRatio   string   `json:"coverRatio"`
+			CoverFormat  string   `json:"coverFormat"`
 		}
 		_ = json.Unmarshal([]byte(t.Extra), &ex)
 		if ex.Tags == nil {
@@ -698,7 +730,7 @@ func (a *App) publishTasks(w http.ResponseWriter, r *http.Request, _ map[string]
 		if ex.Topics == nil {
 			ex.Topics = []string{}
 		}
-		list = append(list, out{t.ID, t.Platform, t.Status, t.Title, t.Content, ex.Tags, ex.Topics, ex.FirstComment})
+		list = append(list, out{t.ID, t.Platform, t.Status, t.Title, t.Content, ex.Tags, ex.Topics, ex.FirstComment, ex.Style, ex.CoverURL, ex.CoverRatio, ex.CoverFormat})
 	}
 	httpx.CORS(w)
 	httpx.JSON(w, 200, map[string]any{"ok": true, "tasks": list})

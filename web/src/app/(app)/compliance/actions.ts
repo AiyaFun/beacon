@@ -3,16 +3,30 @@ import { api } from '@/lib/api';
 export type CustomWord = {
   id: string;
   word: string;
-  category: string;
-  action: 'block' | 'warn' | 'allow';
+  category?: string;
+  action: 'block' | 'warn' | 'allow' | 'suggest';
+  platform?: string;
+  suggestion?: string;
   reason?: string;
   enabled: boolean;
+};
+
+export type FeedbackItem = {
+  id: string;
+  word: string;
+  tier?: string;
+  context?: string;
+  reason?: string;
+  status: 'pending' | 'accepted' | 'rejected' | string;
+  createdAt: string;
 };
 
 export type CheckResult = {
   ok: boolean;
   score?: number;
   passed?: boolean;
+  riskLevel?: string;
+  hits?: any[];
   issues?: Array<{
     word: string;
     level: string;
@@ -25,6 +39,9 @@ export type CheckResult = {
 export type RewriteResult = {
   ok: boolean;
   text?: string;
+  rewritten?: string;
+  mocked?: boolean;
+  check?: CheckResult;
   changes?: string[];
   error?: string;
 };
@@ -44,7 +61,9 @@ export async function actRewriteSafe(text: string, platform: string): Promise<Re
 export async function actAddCustomWord(input: {
   word: string;
   category?: string;
-  action: 'block' | 'warn' | 'allow';
+  action: 'block' | 'warn' | 'allow' | 'suggest';
+  platform?: string;
+  suggestion?: string;
   reason?: string;
 }) {
   return await api.post('/api/app/compliance/words/add', input);
@@ -60,7 +79,10 @@ export async function actToggleCustomWord(id: string) {
 
 export async function actSubmitFeedback(input: {
   word: string;
-  suggestedAction: string;
+  tier?: string;
+  context?: string;
+  reason?: string;
+  suggestedAction?: string;
   comment?: string;
 }) {
   return await api.post('/api/app/compliance/feedback/submit', input);

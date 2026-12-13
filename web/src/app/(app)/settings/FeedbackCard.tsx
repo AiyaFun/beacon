@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { Card } from '@/components/ui';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { Icon } from '@/components/icons';
 import { useI18n } from '@/lib/i18n';
 
@@ -166,74 +166,48 @@ export function FeedbackCard() {
           而那一刻二维码会缩进卡片里、且只在指针悬停时复现。见 components/Overlay.tsx。 */}
       {showModal && (
         <Overlay onClose={() => setShowModal(false)} label={isEn ? 'Beacon Community QR Code' : '烽火台交流群二维码'}>
-          <div
-            style={{
-              background: 'var(--surface)',
-              borderRadius: 16,
-              padding: 24,
-              maxWidth: 380,
-              width: '100%',
-              boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
-              position: 'relative',
-              textAlign: 'center',
-            }}
+          <DialogCard
+            size="sm"
+            title={groupName}
+            subtitle={`${groupOrg} · ${isEn ? 'Join via Feishu' : '飞书扫码加入'}`}
+            onClose={() => setShowModal(false)}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            bodyStyle={{ textAlign: 'center', alignItems: 'center' }}
+            footer={
+              <>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowModal(false)}>
+                  {isEn ? 'Close' : '关闭'}
+                </button>
+                <a
+                  href="/feishu-qr.png"
+                  download="beacon-feishu-qr.png"
+                  className="btn btn-sm btn-primary"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <Icon.download size={13} /> {isEn ? 'Save Image' : '保存图片'}
+                </a>
+              </>
+            }
           >
-            <button
-              onClick={() => setShowModal(false)}
-              aria-label={isEn ? 'Close' : '关闭'}
-              style={{
-                position: 'absolute',
-                top: 12,
-                right: 12,
-                background: 'none',
-                border: 'none',
-                fontSize: 18,
-                cursor: 'pointer',
-                color: 'var(--text-3)',
-                padding: 4,
-              }}
-            >
-              ✕
-            </button>
-
-            <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text)', marginBottom: 4 }}>
-              {groupName}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 16 }}>
-              {groupOrg} · {isEn ? 'Join via Feishu' : '飞书扫码加入'}
-            </div>
-
-            <div style={{ width: 280, height: 280, margin: '0 auto 16px', position: 'relative' }}>
+            <div style={{ width: 260, height: 260, margin: '4px auto', position: 'relative' }}>
               <Image
                 src="/feishu-qr.png"
                 alt={isEn ? 'Beacon Feishu community QR code enlarged' : '烽火台飞书交流群二维码大图'}
-                width={280}
-                height={280}
-                style={{ borderRadius: 8, objectFit: 'contain' }}
+                width={260}
+                height={260}
+                style={{ borderRadius: 10, objectFit: 'contain' }}
               />
             </div>
 
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
-              {isEn ? 'Scan QR code to join immediately' : '扫描群二维码，立刻加入该群'}
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+                {isEn ? 'Scan QR code to join immediately' : '扫描群二维码，立刻加入该群'}
+              </div>
+              <div className="small muted">
+                {isEn ? 'This QR code is permanently valid' : '该二维码永久有效'}
+              </div>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 16 }}>
-              {isEn ? 'This QR code is permanently valid' : '该二维码永久有效'}
-            </div>
-
-            <div className="row" style={{ gap: 10, justifyContent: 'center' }}>
-              <a
-                href="/feishu-qr.png"
-                download="beacon-feishu-qr.png"
-                className="btn btn-sm btn-primary"
-                style={{ textDecoration: 'none' }}
-              >
-                <Icon.download size={13} /> {isEn ? 'Save Image' : '保存图片'}
-              </a>
-              <button className="btn btn-sm btn-ghost" onClick={() => setShowModal(false)}>
-                {isEn ? 'Close' : '关闭'}
-              </button>
-            </div>
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

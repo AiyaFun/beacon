@@ -5,6 +5,7 @@
   <title>烽火台 SidePanel 控制台</title>
   <style>
     :root {
+      color-scheme: light dark;
       --bg: #f6f7f9;
       --surface: #ffffff;
       --surface-2: #f0f2f5;
@@ -25,6 +26,23 @@
       --radius: 12px;
       --radius-sm: 8px;
       --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 16px rgba(16, 24, 40, 0.06);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1115;
+        --surface: #171a21;
+        --surface-2: #1f232c;
+        --border: #272b36;
+        --border-strong: #373c4a;
+        --text: #f1f5f9;
+        --text-2: #94a3b8;
+        --text-3: #64748b;
+        --brand-soft: rgba(232, 85, 45, 0.16);
+        --accent-soft: rgba(37, 99, 235, 0.18);
+        --green-soft: rgba(22, 163, 74, 0.18);
+        --red-soft: rgba(220, 38, 38, 0.18);
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }

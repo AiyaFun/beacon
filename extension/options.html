@@ -6,41 +6,60 @@
   <title>烽火台 AI 采集助手 · 设置中心</title>
   <style>
     :root {
-      --bg: #f8fafc;
+      color-scheme: light dark;
+      --bg: #f6f7f9;
       --surface: #ffffff;
-      --surface-2: #f1f5f9;
-      --surface-3: #e2e8f0;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --text: #0f172a;
-      --text-muted: #475569;
-      --text-subtle: #94a3b8;
+      --surface-2: #f0f2f5;
+      --surface-3: #e5e7eb;
+      --border: #e5e7eb;
+      --border-strong: #d1d5db;
+      --text: #1a1d21;
+      --text-muted: #5b6370;
+      --text-subtle: #8a919e;
       
       --brand: #e8552d;
-      --brand-hover: #d1441c;
+      --brand-hover: #d1481f;
       --brand-soft: rgba(232, 85, 45, 0.08);
-      --brand-border: rgba(232, 85, 45, 0.2);
+      --brand-border: rgba(232, 85, 45, 0.22);
       
-      --accent: #3b82f6;
-      --accent-soft: #eff6ff;
-      --green: #10b981;
-      --green-soft: #ecfdf5;
-      --green-border: rgba(16, 185, 129, 0.25);
-      --red: #ef4444;
-      --red-soft: #fef2f2;
-      --red-border: rgba(239, 68, 68, 0.25);
+      --accent: #2563eb;
+      --accent-soft: #e8f0fe;
+      --green: #16a34a;
+      --green-soft: #e7f6ec;
+      --green-border: rgba(22, 163, 74, 0.25);
+      --red: #dc2626;
+      --red-soft: #fceaea;
+      --red-border: rgba(220, 38, 38, 0.25);
       
-      --radius-xl: 18px;
+      --radius-xl: 16px;
       --radius-lg: 12px;
       --radius-md: 8px;
       --radius-sm: 6px;
       
-      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-      --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.06), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+      --shadow-sm: 0 1px 2px 0 rgba(16, 24, 40, 0.04);
+      --shadow-md: 0 4px 12px -2px rgba(16, 24, 40, 0.06), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
       --shadow-lg: 0 12px 32px -4px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.04);
       
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1115;
+        --surface: #171a21;
+        --surface-2: #1f232c;
+        --surface-3: #272b36;
+        --border: #272b36;
+        --border-strong: #373c4a;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --text-subtle: #64748b;
+        --brand-soft: rgba(232, 85, 45, 0.16);
+        --brand-border: rgba(232, 85, 45, 0.35);
+        --accent-soft: rgba(37, 99, 235, 0.18);
+        --green-soft: rgba(22, 163, 74, 0.18);
+        --red-soft: rgba(220, 38, 38, 0.18);
+      }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }

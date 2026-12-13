@@ -221,7 +221,7 @@ export function PromoCarousel() {
               <h1 className="promo-hero-title">
                 {slide.line1}
                 <br />
-                {i === 0 ? '' : (isEn ? 'Build ' : '打造')}<span style={{ color: '#ea580c' }}>{slide.line2Highlight}</span>
+                {i === 0 ? '' : (isEn ? 'Build ' : '打造')}<span style={{ color: 'var(--brand)' }}>{slide.line2Highlight}</span>
               </h1>
               <p className="promo-hero-desc">{slide.desc}</p>
               <div className="promo-features-grid">

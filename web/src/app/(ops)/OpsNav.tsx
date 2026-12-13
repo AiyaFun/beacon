@@ -15,19 +15,19 @@ const ITEMS = [
 ];
 
 export function OpsNav() {
-  const path = usePathname();
+  const rawPath = usePathname() || '/ops';
+  const path = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
   const { lang } = useI18n();
   const isEn = lang === 'en';
   return (
-    <nav className="tabs ops-nav" aria-label={isEn ? 'Operations sections' : '运维板块'}>
+    <nav className="tabs tabs-inline ops-nav" aria-label={isEn ? 'Operations sections' : '运维板块'}>
       {ITEMS.map((it) => {
-        // 「/ops」只在完全相等时高亮，否则每个子页都会把它一起点亮
         const active = it.href === '/ops' ? path === '/ops' : path.startsWith(it.href);
         return (
           <Link
             key={it.href}
             href={it.href}
-            className={`tab ${active ? 'active' : ''}`}
+            className={`tab${active ? ' active' : ''}`}
             aria-current={active ? 'page' : undefined}
           >
             {isEn ? it.labelEn : it.labelZh}

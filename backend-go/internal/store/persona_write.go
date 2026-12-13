@@ -20,6 +20,7 @@ type PersonaWriteStore interface {
 	AddMemoryEntry(ctx context.Context, workspaceID, accountID, typ, content string, confidence float64) (string, error)
 	SetStyleFingerprint(ctx context.Context, accountID, fpJSON string) error
 	UpdateMemoryEntry(ctx context.Context, workspaceID, id, content string) (found, changed bool, err error)
+	SetMemoryActive(ctx context.Context, workspaceID, id string, active bool) (found bool, err error)
 	DeleteMemoryEntry(ctx context.Context, workspaceID, id string) (bool, error)
 }
 
@@ -103,6 +104,14 @@ func (p *Postgres) UpdateMemoryEntry(ctx context.Context, workspaceID, id, conte
 	}
 	_, err = p.Pool.Exec(ctx, `UPDATE "MemoryEntry" SET content=$1, confidence=0.9, active=true WHERE id=$2`, content, id)
 	return true, err == nil, err
+}
+
+func (p *Postgres) SetMemoryActive(ctx context.Context, workspaceID, id string, active bool) (bool, error) {
+	tag, err := p.Pool.Exec(ctx, `UPDATE "MemoryEntry" SET active=$1, "updatedAt"=NOW() WHERE id=$2 AND "workspaceId"=$3`, active, id, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func (p *Postgres) DeleteMemoryEntry(ctx context.Context, workspaceID, id string) (bool, error) {
@@ -217,6 +226,18 @@ func (m *Memory) UpdateMemoryEntry(_ context.Context, workspaceID, id, content s
 		}
 	}
 	return false, false, nil
+}
+
+func (m *Memory) SetMemoryActive(_ context.Context, workspaceID, id string, active bool) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, e := range m.Memories {
+		if e.ID == id && e.WorkspaceID == workspaceID {
+			m.Memories[i].Active = active
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (m *Memory) DeleteMemoryEntry(_ context.Context, workspaceID, id string) (bool, error) {

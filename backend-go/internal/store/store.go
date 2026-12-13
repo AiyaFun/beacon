@@ -89,6 +89,7 @@ type Store interface {
 	CancelRun(ctx context.Context, workspaceID, id string) (*Run, error)
 	GetBrowserTask(ctx context.Context, workspaceID, id string) (*BrowserTask, error)
 	ClaimPublishTasks(ctx context.Context, workspaceID, claimer, platform string, limit int) ([]PublishTask, error)
+	PeekPublishTasks(ctx context.Context, workspaceID, platform string, limit int) ([]PublishTask, error)
 	ApplyPublishReceipt(ctx context.Context, workspaceID, taskID, status string, url, errText *string) error
 	ClaimBrowserTask(ctx context.Context, workspaceID, claimer string, kinds []string) (*BrowserTask, error)
 }

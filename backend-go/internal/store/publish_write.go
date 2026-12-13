@@ -21,6 +21,40 @@ type PlanTaskSeed struct {
 	Platform, Channel, Title, Content string
 	UsedBaseDraft                     bool
 	CoverAssetID                      *string
+	Tags                              []string
+	Topics                            []string
+	FirstComment                      string
+	Style                             string
+	CoverURL                          string
+	CoverRatio                        string
+	CoverFormat                       string
+}
+
+func buildPlanTaskExtra(t PlanTaskSeed) string {
+	m := map[string]any{"usedBaseDraft": t.UsedBaseDraft}
+	if len(t.Tags) > 0 {
+		m["tags"] = t.Tags
+	}
+	if len(t.Topics) > 0 {
+		m["topics"] = t.Topics
+	}
+	if t.FirstComment != "" {
+		m["firstComment"] = t.FirstComment
+	}
+	if t.Style != "" {
+		m["style"] = t.Style
+	}
+	if t.CoverURL != "" {
+		m["coverUrl"] = t.CoverURL
+	}
+	if t.CoverRatio != "" {
+		m["coverRatio"] = t.CoverRatio
+	}
+	if t.CoverFormat != "" {
+		m["coverFormat"] = t.CoverFormat
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
 }
 
 type RunTask struct {
@@ -68,8 +102,8 @@ func (p *Postgres) PlanCreateFull(ctx context.Context, workspaceID, accountID, m
 		return "", err
 	}
 	for _, t := range tasks {
-		extra, _ := json.Marshal(map[string]any{"usedBaseDraft": t.UsedBaseDraft})
-		if _, err := tx.Exec(ctx, `INSERT INTO "PublishTask" (id,"planId",platform,channel,status,title,content,extra,"coverAssetId") VALUES ($1,$2,$3,$4,'ready',$5,$6,$7,$8)`, newCUIDish(), id, t.Platform, t.Channel, t.Title, t.Content, string(extra), t.CoverAssetID); err != nil {
+		extra := buildPlanTaskExtra(t)
+		if _, err := tx.Exec(ctx, `INSERT INTO "PublishTask" (id,"planId",platform,channel,status,title,content,extra,"coverAssetId") VALUES ($1,$2,$3,$4,'ready',$5,$6,$7,$8)`, newCUIDish(), id, t.Platform, t.Channel, t.Title, t.Content, extra, t.CoverAssetID); err != nil {
 			return "", err
 		}
 	}
@@ -151,8 +185,8 @@ func (m *Memory) PlanCreateFull(_ context.Context, workspaceID, accountID, membe
 	}
 	pl := PublishPlanFull{ID: id, DraftID: draftID, DraftTitle: title, Status: "open", CreatedAt: time.Now()}
 	for _, t := range tasks {
-		extra, _ := json.Marshal(map[string]any{"usedBaseDraft": t.UsedBaseDraft})
-		pl.Tasks = append(pl.Tasks, PublishTaskFull{ID: newCUIDish(), Platform: t.Platform, Channel: t.Channel, Status: "ready", Title: t.Title, Content: t.Content, Extra: string(extra)})
+		extra := buildPlanTaskExtra(t)
+		pl.Tasks = append(pl.Tasks, PublishTaskFull{ID: newCUIDish(), Platform: t.Platform, Channel: t.Channel, Status: "ready", Title: t.Title, Content: t.Content, Extra: extra})
 	}
 	m.PublishPlans = append([]PublishPlanFull{pl}, m.PublishPlans...)
 	return id, nil

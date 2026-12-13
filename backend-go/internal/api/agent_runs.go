@@ -18,7 +18,9 @@ import (
 	"iyunci.cn/beacon/internal/agenttools"
 	"iyunci.cn/beacon/internal/httpx"
 	"iyunci.cn/beacon/internal/llm"
+	"iyunci.cn/beacon/internal/skillrun"
 	"iyunci.cn/beacon/internal/store"
+	"iyunci.cn/beacon/internal/studio"
 )
 
 // agentCompleterOverride 供契约测试注入 fake Completer；生产恒 nil → 走真实网关组装。
@@ -123,9 +125,10 @@ func (a *App) agentRunnerFor(ctx context.Context, p *store.APIPrincipal, complet
 		if rec.ParentRunID != nil {
 			tc.ParentRunID = *rec.ParentRunID
 		}
-		if rec.AgentTemplateID != nil {
-			// bot 台账 slug：模板 slug 未随记录存，台账按模板 id 隔离（与 TS slug 口径有差，见文档标注）。
-			_ = rec.AgentTemplateID
+		if rec.AgentTemplateID != nil && *rec.AgentTemplateID != "" && wf != nil {
+			if tpl, err := wf.GetTemplate(c, *rec.AgentTemplateID); err == nil && tpl != nil && tpl.Slug != "" {
+				tc.BotSlug = tpl.Slug
+			}
 		}
 		return registry.ToolsFor(tc, allow), nil, nil
 	}
@@ -169,6 +172,28 @@ func (a *App) agentBackendFor(p *store.APIPrincipal, runner *agent.Runner, data 
 			return out, nil
 		}
 	}
+	if skRunner, okSkill := a.skillRunnerFor(context.Background(), &store.Session{TenantID: p.TenantID, WorkspaceID: p.WorkspaceID, AccountID: p.AccountID, Role: p.Role}); okSkill {
+		backend.SkillRunner = func(c context.Context, tc agenttools.Context, skillID, draftID string) (agenttools.Result, error) {
+			content, title := "", ""
+			if ss, ok := a.Store.(store.StudioStore); ok && draftID != "" {
+				if d, _ := ss.DraftByAccount(c, tc.AccountID, draftID); d != nil {
+					title = d.Title
+				}
+				if _, txt, found, _ := ss.LastVersion(c, draftID); found {
+					content = txt
+				}
+			}
+			res := skRunner.Run(c, skillrun.Request{TenantID: tc.TenantID, SkillID: skillID, Content: content, Title: title})
+			if !res.OK {
+				return agenttools.Result{OK: false, Error: res.Error, Summary: res.Error}, nil
+			}
+			if ss, ok := a.Store.(store.StudioStore); ok && draftID != "" && strings.TrimSpace(res.Output) != "" {
+				lastSeq, _, hasLast, _ := ss.LastVersion(c, draftID)
+				_ = ss.VersionCreate(c, draftID, studio.NextSeq(lastSeq, hasLast), "ai", res.Output, "AI 助手技能「"+res.SkillName+"」改写")
+			}
+			return agenttools.Result{OK: true, Data: map[string]any{"skillName": res.SkillName, "outputKind": res.OutputKind}, Summary: "已跑完技能「" + res.SkillName + "」：" + truncRunes(res.Output, 240)}, nil
+		}
+	}
 	a.assembleAgentChannels(&backend, p)
 	backend.Local = agenttools.LocalFromEnv()
 	backend.Local.Audit = func(event string, fields map[string]any) {
@@ -186,15 +211,17 @@ func (a *App) agentBackendFor(p *store.APIPrincipal, runner *agent.Runner, data 
 func (a *App) startChildRun(ctx context.Context, p *store.APIPrincipal, runner *agent.Runner, tc agenttools.Context, tpl store.AgentTemplateRow, goal string) (agenttools.Result, error) {
 	rs := a.Store.(store.AgentRunStore)
 	childID := newRunID()
+	cfgStr := tpl.AgentConfig
+	sysPrompt, allowlistJSON, callBudget, _ := parseTemplateAgentConfig(&cfgStr, tpl.Name, tpl.Persona)
 	msgs, _ := json.Marshal([]llm.Message{
-		{Role: "system", Content: "你是「" + tpl.Name + "」。\n" + tpl.Persona},
+		{Role: "system", Content: sysPrompt},
 		{Role: "user", Content: goal},
 	})
 	rec := store.AgentRunRecord{
 		ID: childID, WorkspaceID: tc.WorkspaceID, AccountID: tc.AccountID, MemberID: tc.MemberID,
 		Goal: goal, Status: agent.StatusRunning, Messages: string(msgs), AuthMode: "unattended",
-		PreauthorizedTools: "[]", CallBudget: agent.BudgetForPlan(""), Origin: "workflow",
-		AgentTemplateID: &tpl.ID, ToolAllowlist: "[]", ParentRunID: &tc.RunID,
+		PreauthorizedTools: "[]", CallBudget: callBudget, Origin: "workflow",
+		AgentTemplateID: &tpl.ID, ToolAllowlist: allowlistJSON, ParentRunID: &tc.RunID,
 	}
 	if err := rs.CreateAgentRun(ctx, rec); err != nil {
 		return agenttools.Result{OK: false, Error: err.Error(), Summary: "智能体没跑起来"}, nil

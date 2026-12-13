@@ -33,7 +33,7 @@ export async function actOaBindCode() {
 
 export async function actDeletionPreview(): Promise<DeletionPreview> {
   const res = await api.post('/api/app/settings/account/deletion-preview', {});
-  return res as DeletionPreview;
+  return res as unknown as DeletionPreview;
 }
 
 export async function actDeleteAccount(confirmation: string) {
@@ -41,3 +41,4 @@ export async function actDeleteAccount(confirmation: string) {
 }
 
 export const actPreviewDeletion = actDeletionPreview;
+export const actIssueOaBindCode = actOaBindCode;

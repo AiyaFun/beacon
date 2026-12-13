@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actCreateOrder, actMockPay, actPollOrder } from './actions';
 import { goBillingPost } from './go-api';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { PRICING, type PaidPlan, type PeriodMonths } from '@/lib/pay/pricing';
 import { fmtDateFull, fmtTime } from '@/lib/format';
 
@@ -143,20 +143,35 @@ export function Checkout({
           见 components/Overlay.tsx 的长注释（工坊那一处已经踩过同一个坑）。 */}
       {order && (
         <Overlay onClose={close} label={payTitle}>
-          <div className="card" style={{ maxWidth: 380, width: '100%' }}>
-            <div className="row-between" style={{ marginBottom: 12 }}>
-              <div className="card-title">
-                {payTitle} <span className="card-sub">{planName} · {periodLabel(periodMonths, lang)}</span>
-              </div>
-              <button className="btn btn-sm" onClick={close}>{lang === 'en' ? 'Close' : '关闭'}</button>
-            </div>
-
+          <DialogCard
+            size="sm"
+            title={payTitle}
+            subtitle={`${planName} · ${periodLabel(periodMonths, lang)}`}
+            onClose={close}
+            closeLabel={lang === 'en' ? 'Close' : '关闭'}
+            footer={
+              paid ? (
+                <button type="button" className="btn btn-primary btn-sm" onClick={close}>
+                  {lang === 'en' ? 'Done' : '完成'}
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-sm" onClick={close}>
+                    {lang === 'en' ? 'Close' : '关闭'}
+                  </button>
+                  {order.mocked && (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={mockPay} disabled={pending}>
+                      {pending ? (lang === 'en' ? 'Processing…' : '处理中…') : (lang === 'en' ? 'Simulate Payment Success' : '模拟支付成功')}
+                    </button>
+                  )}
+                </>
+              )
+            }
+          >
             {paid ? (
-              <div className="stack" style={{ gap: 10, textAlign: 'center', padding: '16px 0' }}>
+              <div className="stack" style={{ gap: 10, textAlign: 'center', padding: '12px 0' }}>
                 <div style={{ fontSize: 40 }}>✅</div>
                 <b>{lang === 'en' ? 'Payment successful, plan activated' : '支付成功，套餐已生效'}</b>
-                {/* 口径见 lib/pay/plan.ts:GrantResult.grantedDays —— 升档时是「换来多少天新档」，
-                    不是「延长多少天」（升档可能让到期日提前，措辞不能撒谎） */}
                 {paid.grantedDays !== null && (
                   <div className="small muted">
                     {lang === 'en' ? `Granted ${paid.grantedDays} days this order` : `本单发放 ${paid.grantedDays} 天`}
@@ -167,27 +182,24 @@ export function Checkout({
                     {lang === 'en' ? `Valid through ${fmtDateFull(paid.newPlanExpiresAt)}` : `有效期至 ${fmtDateFull(paid.newPlanExpiresAt)}`}
                   </div>
                 )}
-                <button className="btn btn-primary btn-sm" onClick={close}>{lang === 'en' ? 'Done' : '完成'}</button>
               </div>
             ) : (
               <div className="stack" style={{ gap: 12, alignItems: 'center' }}>
-                <div style={{ fontSize: 26, fontWeight: 700 }}>¥{(order.amountFen / 100).toFixed(2)}</div>
+                <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>¥{(order.amountFen / 100).toFixed(2)}</div>
 
                 {order.mocked && (
-                  <div
-                    className="small"
-                    style={{ color: 'var(--amber)', background: 'var(--surface-2)', padding: '8px 10px', borderRadius: 8, textAlign: 'center' }}
-                  >
-                    <b>{lang === 'en' ? 'Simulated Payment Channel' : '模拟支付通道'}</b><br />
-                    {lang === 'en'
-                      ? 'WeChat Pay credentials not configured. Scanning this QR will not trigger actual payment. Click below to simulate success (uses identical fulfillment code).'
-                      : '未配置微信支付凭证，这个二维码扫了不会真的跳转微信。点下方按钮模拟支付成功（走的是与生产完全相同的兑现代码）。'}
+                  <div className="banner warn" style={{ textAlign: 'center', justifyContent: 'center' }}>
+                    <div>
+                      <b>{lang === 'en' ? 'Simulated Payment Channel' : '模拟支付通道'}</b><br />
+                      {lang === 'en'
+                        ? 'WeChat Pay credentials not configured. Click below to simulate success.'
+                        : '未配置微信支付凭证，点下方按钮模拟支付成功（走生产同等兑现逻辑）。'}
+                    </div>
                   </div>
                 )}
 
-                {/* 二维码是服务端生成的自包含 SVG（lib/pay/qr.ts，零依赖），不含外链 */}
                 <div
-                  style={{ background: '#fff', padding: 8, borderRadius: 8, lineHeight: 0 }}
+                  style={{ background: '#fff', padding: 10, borderRadius: 10, border: '1px solid var(--border)', lineHeight: 0 }}
                   dangerouslySetInnerHTML={{ __html: order.qrSvg }}
                 />
 
@@ -197,19 +209,13 @@ export function Checkout({
                   {lang === 'en' ? `QR code valid until ${fmtTime(order.codeExpiresAt)}` : `二维码 ${fmtTime(order.codeExpiresAt)} 前有效`}
                 </div>
 
-                {order.mocked && (
-                  <button className="btn btn-primary btn-sm" onClick={mockPay} disabled={pending}>
-                    {pending ? (lang === 'en' ? 'Processing…' : '处理中…') : (lang === 'en' ? 'Simulate Payment Success' : '模拟支付成功')}
-                  </button>
-                )}
-
                 <div className="small muted mono" style={{ wordBreak: 'break-all' }}>
                   {lang === 'en' ? 'Order' : '单号'} {order.outTradeNo}
                 </div>
                 {error && <div className="small" style={{ color: 'var(--red)' }}>{error}</div>}
               </div>
             )}
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

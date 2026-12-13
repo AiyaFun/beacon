@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Overlay } from './Overlay';
+import { Overlay, DialogCard } from './Overlay';
 import { actDispatchPreset } from '@/app/(app)/workflows/preset-actions';
 import { useI18n } from '@/lib/i18n/context';
 
@@ -69,40 +69,50 @@ export function PresetCards({ presets }: { presets: PresetCard[] }) {
 
       {/* 弹层必须走 Overlay（portal）：卡片上的 transform 会把 fixed 遮罩关进卡片里 */}
       {open && (
-        <Overlay label={isEn ? 'Dispatch preset task' : '派这条一键任务'} onClose={() => setOpen(null)}>
-          <div className="card" style={{ padding: 20, width: 560, maxWidth: '94vw' }}>
-            <div className="row-between" style={{ marginBottom: 12 }}>
-              <b>⚡ {open.title}</b>
-              <button className="btn btn-sm btn-ghost" onClick={() => setOpen(null)}>{isEn ? 'Close' : '关闭'}</button>
-            </div>
-
-            <div className="small muted" style={{ marginBottom: 8 }}>
-              {isEn ? `Assign to ${open.agentName ?? 'General Assistant'} · ` : `让 ${open.agentName ?? '通用助手'} 去做 · `}
-              {open.authorizedCount > 0
-                ? (isEn ? `${open.authorizedCount} actions preauthorized, will not ask each step` : `已提前授权 ${open.authorizedCount} 个动作，这些不会再逐个问你`)
-                : (isEn ? 'Will ask for confirmation on every data-modifying or quota-consuming step' : '每一步会改数据或花钱的动作都先问你')}
-            </div>
-
+        <Overlay label={isEn ? 'Dispatch preset task' : '派这条一键任务'} onClose={() => setOpen(null)} closable={!pending}>
+          <DialogCard
+            size="md"
+            title={`⚡ ${open.title}`}
+            subtitle={
+              <>
+                {isEn ? `Assign to ${open.agentName ?? 'General Assistant'} · ` : `让 ${open.agentName ?? '通用助手'} 去做 · `}
+                {open.authorizedCount > 0
+                  ? (isEn ? `${open.authorizedCount} actions preauthorized, will not ask each step` : `已提前授权 ${open.authorizedCount} 个动作，这些不会再逐个问你`)
+                  : (isEn ? 'Will ask for confirmation on every data-modifying or quota-consuming step' : '每一步会改数据或花钱的动作都先问你')}
+              </>
+            }
+            onClose={() => setOpen(null)}
+            closeDisabled={pending}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footerBetween
+            footer={
+              <>
+                <a href="/workflows#presets" className="btn btn-sm btn-ghost">
+                  {isEn ? 'Edit this preset →' : '改这张卡 →'}
+                </a>
+                <div className="row" style={{ gap: 8 }}>
+                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => setOpen(null)}>
+                    {isEn ? 'Cancel' : '取消'}
+                  </button>
+                  <button type="button" className="btn btn-sm btn-primary" disabled={pending || !goal.trim()} onClick={() => dispatch(open, goal)}>
+                    {pending ? (isEn ? 'Dispatching…' : '正在派…') : (isEn ? 'Dispatch' : '派出去')}
+                  </button>
+                </div>
+              </>
+            }
+          >
             <textarea
               className="textarea"
-              rows={3}
+              rows={4}
               value={goal}
               disabled={pending}
               onChange={(e) => setGoal(e.target.value)}
-              style={{ width: '100%', marginBottom: 10 }}
             />
-            <div className="small muted" style={{ marginBottom: 10 }}>
+            <div className="small muted">
               {isEn ? 'Edit anything you want for this run; the preset card itself will remain unchanged.' : '这次想改点什么就直接改，不会动到这张卡本身。'}
             </div>
-
-            <div className="row wrap" style={{ gap: 8 }}>
-              <button className="btn btn-primary" disabled={pending || !goal.trim()} onClick={() => dispatch(open, goal)}>
-                {pending ? (isEn ? 'Dispatching…' : '正在派…') : (isEn ? 'Dispatch' : '派出去')}
-              </button>
-              <a href="/workflows#presets" className="btn btn-sm btn-ghost">{isEn ? 'Edit this preset →' : '改这张卡 →'}</a>
-            </div>
-            {err && <div className="small" style={{ marginTop: 10, color: 'var(--red)' }}>{err}</div>}
-          </div>
+            {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
+          </DialogCard>
         </Overlay>
       )}
     </div>

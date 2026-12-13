@@ -23,34 +23,35 @@ import {
 import type { RunEntry, RunStatus } from '@/lib/runs/badge';
 
 import HomeView from '@/views/HomeView';
-import TopicsView from '@/views/TopicsView';
-import StudioView from '@/views/StudioView';
-import ImagesView from '@/views/ImagesView';
-import ComplianceView from '@/views/ComplianceView';
-import PublishView from '@/views/PublishView';
-import CompetitorsView from '@/views/CompetitorsView';
-import LibraryView from '@/views/LibraryView';
-import HotlistsView from '@/views/HotlistsView';
-import DataView from '@/views/DataView';
-import PersonaView from '@/views/PersonaView';
-import MaterialView from '@/views/MaterialView';
-import SkillsView from '@/views/SkillsView';
-import WorkflowsView from '@/views/WorkflowsView';
-import RunsView from '@/views/RunsView';
-import AssistantView from '@/views/AssistantView';
-import BattleView from '@/views/BattleView';
-import OnboardingView from '@/views/OnboardingView';
-import SettingsView from '@/views/SettingsView';
-import SettingsKeysView from '@/views/SettingsKeysView';
-import SettingsAccountView from '@/views/SettingsAccountView';
-import NotificationsView from '@/views/NotificationsView';
-import MembersView from '@/views/MembersView';
-import BillingView from '@/views/BillingView';
-import ExtensionView from '@/views/ExtensionView';
-import HelpView from '@/views/HelpView';
-import FeedbackView from '@/views/FeedbackView';
-import DesktopView from '@/views/DesktopView';
-import TopicsTodayView from '@/views/TopicsTodayView';
+const TopicsView = React.lazy(() => import('@/views/TopicsView'));
+const StudioView = React.lazy(() => import('@/views/StudioView'));
+const ToolkitView = React.lazy(() => import('@/views/ToolkitView'));
+const ImagesView = React.lazy(() => import('@/views/ImagesView'));
+const ComplianceView = React.lazy(() => import('@/views/ComplianceView'));
+const PublishView = React.lazy(() => import('@/views/PublishView'));
+const CompetitorsView = React.lazy(() => import('@/views/CompetitorsView'));
+const LibraryView = React.lazy(() => import('@/views/LibraryView'));
+const HotlistsView = React.lazy(() => import('@/views/HotlistsView'));
+const DataView = React.lazy(() => import('@/views/DataView'));
+const PersonaView = React.lazy(() => import('@/views/PersonaView'));
+const MaterialView = React.lazy(() => import('@/views/MaterialView'));
+const SkillsView = React.lazy(() => import('@/views/SkillsView'));
+const WorkflowsView = React.lazy(() => import('@/views/WorkflowsView'));
+const RunsView = React.lazy(() => import('@/views/RunsView'));
+const AssistantView = React.lazy(() => import('@/views/AssistantView'));
+const BattleView = React.lazy(() => import('@/views/BattleView'));
+const OnboardingView = React.lazy(() => import('@/views/OnboardingView'));
+const SettingsView = React.lazy(() => import('@/views/SettingsView'));
+const SettingsKeysView = React.lazy(() => import('@/views/SettingsKeysView'));
+const SettingsAccountView = React.lazy(() => import('@/views/SettingsAccountView'));
+const NotificationsView = React.lazy(() => import('@/views/NotificationsView'));
+const MembersView = React.lazy(() => import('@/views/MembersView'));
+const BillingView = React.lazy(() => import('@/views/BillingView'));
+const ExtensionView = React.lazy(() => import('@/views/ExtensionView'));
+const HelpView = React.lazy(() => import('@/views/HelpView'));
+const FeedbackView = React.lazy(() => import('@/views/FeedbackView'));
+const DesktopView = React.lazy(() => import('@/views/DesktopView'));
+const TopicsTodayView = React.lazy(() => import('@/views/TopicsTodayView'));
 
 class ViewErrorBoundary extends React.Component<
   { resetKey: string; children: React.ReactNode },
@@ -143,7 +144,7 @@ export function TenantShell({ children }: { children: React.ReactNode }) {
             title: r.goal || r.title || 'AI 执行任务',
             status,
             detail: r.error || r.detail || '',
-            href: `/runs?run=${encodeURIComponent(r.id)}`,
+            href: (r.kind || 'agent') === 'workflow' ? '/workflows' : `/assistant?run=${encodeURIComponent(r.id)}`,
             at: r.createdAt || new Date().toISOString(),
             startedAt: r.createdAt,
             accountName: r.accountName || '',
@@ -208,6 +209,8 @@ export function TenantShell({ children }: { children: React.ReactNode }) {
         return <TopicsView />;
       case '/studio':
         return <StudioView />;
+      case '/toolkit':
+        return <ToolkitView />;
       case '/images':
         return <ImagesView />;
       case '/compliance':
@@ -315,7 +318,18 @@ export function TenantShell({ children }: { children: React.ReactNode }) {
         {demo && <DemoBanner />}
         <div className="content">
           <div key={pathname} className="spa-view-transition">
-            <ViewErrorBoundary resetKey={`${pathname}?${searchParams.toString()}`}>{activeView}</ViewErrorBoundary>
+            <ViewErrorBoundary resetKey={`${pathname}?${searchParams.toString()}`}>
+              <React.Suspense
+                fallback={
+                  <div className="card loading-card">
+                    <span className="loading-spinner" />
+                    <span>{lang === 'en' ? 'Loading view…' : '页面加载中…'}</span>
+                  </div>
+                }
+              >
+                {activeView}
+              </React.Suspense>
+            </ViewErrorBoundary>
           </div>
           <NextSteps nav={shellNav} />
         </div>

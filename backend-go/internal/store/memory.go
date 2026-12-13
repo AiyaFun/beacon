@@ -284,6 +284,9 @@ func (m *Memory) ClaimPublishTasks(_ context.Context, ws, claimer, platform stri
 	}
 	return out, nil
 }
+func (m *Memory) PeekPublishTasks(ctx context.Context, ws, platform string, limit int) ([]PublishTask, error) {
+	return m.ClaimPublishTasks(ctx, ws, "", platform, limit)
+}
 func (m *Memory) ApplyPublishReceipt(_ context.Context, ws, taskID, status string, url, errText *string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

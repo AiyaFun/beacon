@@ -1,10 +1,13 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useRefreshVersion } from '@/lib/compat/next-navigation';
 import { useI18n } from '@/lib/i18n';
-import { Card } from '@/components/ui';
 import { HubHeader } from '@/components/HubHeader';
+import { SettingsTabs } from '@/components/SettingsTabs';
 import { AccountSecurityCard } from '../app/(app)/settings/AccountSecurityCard';
 import { PasswordCard } from '../app/(app)/settings/PasswordCard';
 import { AccountDataCard } from '../app/(app)/settings/AccountDataCard';
@@ -15,75 +18,88 @@ export default function SettingsAccountView() {
   const { lang } = useI18n();
   const isEn = lang === 'en';
   const { session } = useSession();
-
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
+  const searchParams = useSearchParams();
   const refreshVersion = useRefreshVersion();
+
+  const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get('/api/app/settings/account');
-      if (res && res.ok !== false) {
-        setData(res);
-      }
-    } catch (err: any) {
-      setError(err?.message || '加载账号信息失败');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    api
+      .get('/api/app/settings/account')
+      .then((res) => {
+        if (!cancelled && res && res.ok !== false) {
+          setData(res);
+          setError('');
+        }
+      })
+      .catch((err: any) => {
+        if (!cancelled) setError(err?.message || '加载账号信息失败');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [refreshVersion]);
 
-  const maskedPhone = data?.maskedPhone || (data?.phone ? data.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') : null);
-  const hasWechat = Boolean(data?.wechatBound ?? data?.wechatOpenId);
+  const maskedPhone =
+    data?.maskedPhone ||
+    (data?.phone ? String(data.phone).replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') : null);
+  const wechatBound = Boolean(data?.wechatBound ?? data?.wechatOpenId);
+  const wechatEnabled = Boolean(data?.wechatEnabled ?? true);
   const hasPassword = Boolean(data?.hasPassword);
-  const isOwner = Boolean(data?.isOwner ?? (session?.role === 'owner'));
+  const showPasswordCard = Boolean(data?.passwordLoginEnabled || hasPassword);
+  const isDemo = Boolean(data?.isDemo ?? (session?.tenantId && session.tenantId.startsWith('demo')));
+  const role = data?.role || session?.role || 'member';
+  const isOwner = Boolean(data?.isOwner ?? role === 'owner');
+  const canExport = Boolean(data?.canExport ?? (role === 'owner' || role === 'admin'));
 
   return (
-    <div style={{ maxWidth: 800, margin: '0 auto', paddingBottom: 40 }}>
+    <div className="page-shell">
       <HubHeader
-        title={isEn ? 'Account & Security' : '账号与安全'}
-        hint={isEn ? 'Manage login credentials, linked phone / WeChat, and workspace data' : '管理手机与微信绑定、登录密码、个人隐私与工作区数据注销'}
+        title={isEn ? 'Settings' : '系统设置'}
+        hint={
+          isEn
+            ? 'Manage login credentials, linked phone / WeChat, privacy policy, and workspace data'
+            : '管理手机与微信登录方式绑定、客户支持、隐私安全声明与工作区数据导出/注销'
+        }
+        tabs={<SettingsTabs active="account" inline />}
       />
 
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
+      {error && <div className="banner error">{error}</div>}
 
-      <div style={{ marginBottom: 24 }}>
+      {showPasswordCard ? (
+        <div className="grid grid-2">
+          <AccountSecurityCard
+            maskedPhone={maskedPhone}
+            wechatBound={wechatBound}
+            wechatEnabled={wechatEnabled}
+            isDemo={isDemo}
+            wxBindOk={searchParams.get('wx_bind') === 'ok'}
+            wxBindError={searchParams.get('wx_bind_error') || undefined}
+          />
+          <PasswordCard hasPassword={hasPassword} />
+        </div>
+      ) : (
         <AccountSecurityCard
-          phone={maskedPhone}
-          hasWechat={hasWechat}
-          canUnbindWechat={Boolean(maskedPhone)}
-          canUnbindPhone={hasWechat || hasPassword}
-          lang={lang}
+          maskedPhone={maskedPhone}
+          wechatBound={wechatBound}
+          wechatEnabled={wechatEnabled}
+          isDemo={isDemo}
+          wxBindOk={searchParams.get('wx_bind') === 'ok'}
+          wxBindError={searchParams.get('wx_bind_error') || undefined}
         />
-      </div>
+      )}
 
-      <div style={{ marginBottom: 24 }}>
-        <PasswordCard
-          hasPassword={hasPassword}
-          lang={lang}
-        />
-      </div>
+      <CustomerSupportCard lang={lang} />
 
-      <div style={{ marginBottom: 24 }}>
-        <PrivacyCard lang={lang} />
-      </div>
+      <PrivacyCard />
 
-      <div style={{ marginBottom: 24 }}>
-        <CustomerSupportCard lang={lang} />
-      </div>
-
-      <div style={{ marginBottom: 24 }}>
-        <AccountDataCard
-          isOwner={isOwner}
-          lang={lang}
-        />
-      </div>
+      <AccountDataCard
+        isDemo={isDemo}
+        isOwner={isOwner}
+        canExport={canExport}
+      />
     </div>
   );
 }

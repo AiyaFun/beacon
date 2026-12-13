@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { actSaveBot, actTestBot, actToggleBot, actDeleteBot, actRevealBotSecrets, actDiagnoseBot, actSetBotAgent } from './bot-actions';
 import { goSettingsPost } from './go-api';
 import { BOT_PROVIDERS, PUSH_EVENTS, TOGGLEABLE_COMMANDS, DEFAULT_OFF_COMMANDS, EXTERNAL_DEFAULT_COMMANDS, botProviderName, isReplyOnlyProvider, isExternalProvider } from '@/lib/bot/types';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { ChannelLogo } from '@/components/ChannelLogos';
 import { WechatIlinkConnect } from '@/components/WechatIlinkConnect';
 import { BotChatsDialog } from './BotChatsDialog';
@@ -667,92 +667,108 @@ export function BotIntegrationCard({
         );
       })()}
 
-      {/* 新增/编辑弹窗：现代大气选项卡设计 */}
+      {/* 新增/编辑弹窗：统一 DialogCard 设计规范 */}
       {showForm ? (
-        <Overlay label={editing ? (isEn ? 'Configure Bot' : '设置机器人') : (isEn ? 'Connect Channel' : '连接渠道')} onClose={() => { setShowForm(false); resetForm(); }}>
-        <div className="dialog-card" style={{ width: 'min(780px, 95vw)', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', borderRadius: 16, boxShadow: 'var(--shadow-lg)' }}>
-          {/* 弹窗头部 */}
-          <div style={{ padding: '18px 24px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}>
-            <div className="row-between" style={{ alignItems: 'center' }}>
-              <div className="row" style={{ gap: 12, alignItems: 'center' }}>
-                <ChannelLogo provider={provider} size={42} fallback={isEn ? (BOT_PROVIDER_NAME_EN[provider] ?? botProviderName(provider)) : botProviderName(provider)} />
-                <div>
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                    <b style={{ fontSize: 17, fontWeight: 700 }}>
-                      {editing ? (isEn ? `Configure Bot · ${editing.label || (BOT_PROVIDER_NAME_EN[provider] ?? botProviderName(provider))}` : `设置机器人 · ${editing.label || botProviderName(provider)}`) : (isEn ? `Connect ${BOT_PROVIDER_NAME_EN[provider] ?? botProviderName(provider)}` : `连接 ${botProviderName(provider)}`)}
-                    </b>
-                    {(provider === 'feishu' || provider === 'dingtalk' || provider === 'wecom') && (
-                      <span className={`badge ${botMode === 'app' ? 'badge-brand' : 'badge-gray'}`} style={{ fontSize: 11, fontWeight: 600 }}>
-                        {botMode === 'app' ? (isEn ? 'Custom App · Bidirectional' : '自建应用 · 双向') : (isEn ? 'Webhook · Outbound Only' : 'Webhook · 仅出站')}
-                      </span>
-                    )}
-                    {isReplyOnlyProvider(provider) && (
-                      <span className="badge badge-blue" style={{ fontSize: 11 }}>{isEn ? 'Official Channel · Reply Only' : '官方通道 · 只答不推'}</span>
-                    )}
-                  </div>
-                  <div className="small muted" style={{ marginTop: 2 }}>
-                    {editing ? (isEn ? 'Manage credentials, command access permissions and scheduled push policies for this bot' : '管理该机器人的平台凭据、指令准入范围与定时推送策略') : (isEn ? 'Configure platform credentials and callbacks to use AI assistant and receive push notifications in groups' : '完成平台凭据与回调配置，即可在群内使用 AI 助手与接收推送')}
-                  </div>
+        <Overlay label={editing ? (isEn ? 'Configure Bot' : '设置机器人') : (isEn ? 'Connect Channel' : '连接渠道')} onClose={() => { setShowForm(false); resetForm(); }} closable={!pending}>
+          <DialogCard
+            size="lg"
+            tintedBody
+            onClose={() => { setShowForm(false); resetForm(); }}
+            closeDisabled={pending}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            icon={<ChannelLogo provider={provider} size={40} fallback={isEn ? (BOT_PROVIDER_NAME_EN[provider] ?? botProviderName(provider)) : botProviderName(provider)} />}
+            title={
+              <>
+                <span>
+                  {editing
+                    ? (isEn ? `Configure Bot · ${editing.label || (BOT_PROVIDER_NAME_EN[provider] ?? botProviderName(provider))}` : `设置机器人 · ${editing.label || botProviderName(provider)}`)
+                    : (isEn ? `Connect ${BOT_PROVIDER_NAME_EN[provider] ?? botProviderName(provider)}` : `连接 ${botProviderName(provider)}`)}
+                </span>
+                {(provider === 'feishu' || provider === 'dingtalk' || provider === 'wecom') && (
+                  <span className={`badge ${botMode === 'app' ? 'badge-brand' : 'badge-gray'}`}>
+                    {botMode === 'app' ? (isEn ? 'Custom App · Bidirectional' : '自建应用 · 双向') : (isEn ? 'Webhook · Outbound Only' : 'Webhook · 仅出站')}
+                  </span>
+                )}
+                {isReplyOnlyProvider(provider) && (
+                  <span className="badge badge-blue">{isEn ? 'Official Channel · Reply Only' : '官方通道 · 只答不推'}</span>
+                )}
+              </>
+            }
+            subtitle={
+              editing
+                ? (isEn ? 'Manage credentials, command access permissions and scheduled push policies for this bot' : '管理该机器人的平台凭据、指令准入范围与定时推送策略')
+                : (isEn ? 'Configure platform credentials and callbacks to use AI assistant and receive push notifications in groups' : '完成平台凭据与回调配置，即可在群内使用 AI 助手与接收推送')
+            }
+            tabsBar={
+              !(provider === 'wechat' && !editing) ? (
+                <div className="dialog-tabs" style={{ width: '100%' }}>
+                  <button
+                    type="button"
+                    className={`dialog-tab${modalTab === 'basic' ? ' active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setModalTab('basic')}
+                  >
+                    {isEn ? 'Basic & Connection' : '基础与连接'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`dialog-tab${modalTab === 'commands' ? ' active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setModalTab('commands')}
+                  >
+                    {isEn ? 'Command Permissions' : '指令权限'} <span style={{ opacity: 0.75, fontSize: 11 }}>({commands.length})</span>
+                  </button>
+                  {!isReplyOnlyProvider(provider) && (
+                    <button
+                      type="button"
+                      className={`dialog-tab${modalTab === 'push' ? ' active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => setModalTab('push')}
+                    >
+                      {isEn ? 'Scheduled Push' : '定时推送'} <span style={{ opacity: 0.75, fontSize: 11 }}>({events.length})</span>
+                    </button>
+                  )}
+                  {(provider === 'feishu' || provider === 'dingtalk' || provider === 'wecom' || provider === 'wechat_kf' || provider === 'wecom_aibot') && (
+                    <button
+                      type="button"
+                      className={`dialog-tab${modalTab === 'guide' ? ' active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => setModalTab('guide')}
+                    >
+                      {isEn ? 'Setup Guide' : '接入指引'}
+                      {provider === 'feishu' && <span className="badge badge-brand" style={{ padding: '1px 6px', fontSize: 10 }}>{isEn ? '1-Sec' : '1秒导入'}</span>}
+                    </button>
+                  )}
                 </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                style={{ width: 32, height: 32, padding: 0, borderRadius: '50%', fontSize: 16, display: 'grid', placeItems: 'center' }}
-                aria-label={isEn ? 'Close' : '关闭'}
-                data-action='aria-label="关闭"'
-                onClick={() => { setShowForm(false); resetForm(); }}
-                disabled={pending}
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* 顶部选项卡导航（微信扫码新接入除外） */}
-            {!(provider === 'wechat' && !editing) && (
-              <div style={{ display: 'flex', gap: 6, marginTop: 14, background: 'var(--surface-2)', padding: 4, borderRadius: 10 }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${modalTab === 'basic' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ flex: 1, padding: '7px 12px', fontSize: 13, fontWeight: modalTab === 'basic' ? 600 : 500 }}
-                  onClick={() => setModalTab('basic')}
-                >
-                  🔌 {isEn ? 'Basic & Connection' : '基础与连接'}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${modalTab === 'commands' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ flex: 1, padding: '7px 12px', fontSize: 13, fontWeight: modalTab === 'commands' ? 600 : 500 }}
-                  onClick={() => setModalTab('commands')}
-                >
-                  🛡️ {isEn ? 'Command Permissions' : '指令权限'} <span style={{ opacity: 0.8, fontSize: 11, marginLeft: 4 }}>({commands.length})</span>
-                </button>
-                {!isReplyOnlyProvider(provider) && (
+              ) : undefined
+            }
+            footerBetween
+            footer={
+              <>
+                <div className="small" style={{ color: failed ? 'var(--red)' : 'var(--green)', fontWeight: 500 }}>
+                  {msg || (editing?.lastInboundAt ? (isEn ? `✓ Bot connection normal (Last interaction ${fmtDateTime(editing.lastInboundAt)})` : `✓ 机器人连接正常 (最近交互 ${fmtDateTime(editing.lastInboundAt)})`) : '')}
+                </div>
+                <div className="row" style={{ gap: 8 }}>
                   <button
                     type="button"
-                    className={`btn btn-sm ${modalTab === 'push' ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ flex: 1, padding: '7px 12px', fontSize: 13, fontWeight: modalTab === 'push' ? 600 : 500 }}
-                    onClick={() => setModalTab('push')}
+                    className="btn btn-sm"
+                    onClick={() => { setShowForm(false); resetForm(); }}
+                    disabled={pending}
                   >
-                    🔔 {isEn ? 'Scheduled Push' : '定时推送'} <span style={{ opacity: 0.8, fontSize: 11, marginLeft: 4 }}>({events.length})</span>
+                    {isEn ? 'Cancel' : '取消'}
                   </button>
-                )}
-                {(provider === 'feishu' || provider === 'dingtalk' || provider === 'wecom' || provider === 'wechat_kf' || provider === 'wecom_aibot') && (
                   <button
                     type="button"
-                    className={`btn btn-sm ${modalTab === 'guide' ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ flex: 1, padding: '7px 12px', fontSize: 13, fontWeight: modalTab === 'guide' ? 600 : 500 }}
-                    onClick={() => setModalTab('guide')}
+                    className="btn btn-sm btn-primary"
+                    onClick={save}
+                    disabled={pending}
                   >
-                    📖 {isEn ? 'Setup Guide' : '接入指引'} {provider === 'feishu' && <span style={{ color: 'var(--brand)', fontWeight: 700, marginLeft: 2 }}>⚡ {isEn ? '1-Sec Import' : '1秒导入'}</span>}
+                    {pending ? (isEn ? 'Saving…' : '保存中…') : (isEn ? 'Save Configuration' : '保存配置')}
                   </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 弹窗内容区：独立滚动 */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px', background: 'var(--bg)' }}>
+                </div>
+              </>
+            }
+          >
             {/* 微信（iLink）新接入：直接扫码 */}
             {provider === 'wechat' && !editing ? (
               <div style={{ background: 'var(--surface)', padding: 24, borderRadius: 12, border: '1px solid var(--border)' }}>
@@ -1736,35 +1752,7 @@ export function BotIntegrationCard({
                 )}
               </>
             )}
-          </div>
-
-          {/* 弹窗底部固定操作栏 */}
-          <div style={{ padding: '14px 24px', borderTop: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <div className="small" style={{ color: failed ? 'var(--red)' : 'var(--green)', fontWeight: 500 }}>
-              {msg || (editing?.lastInboundAt ? (isEn ? `✓ Bot connection normal (Last interaction ${fmtDateTime(editing.lastInboundAt)})` : `✓ 机器人连接正常 (最近交互 ${fmtDateTime(editing.lastInboundAt)})`) : '')}
-            </div>
-            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => { setShowForm(false); resetForm(); }}
-                disabled={pending}
-                style={{ padding: '8px 18px' }}
-              >
-                {isEn ? 'Cancel' : '取消'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={save}
-                disabled={pending}
-                style={{ padding: '8px 24px', fontWeight: 600, boxShadow: '0 2px 8px rgba(232, 85, 45, 0.25)' }}
-              >
-                {pending ? (isEn ? 'Saving…' : '保存中…') : (isEn ? 'Save Configuration' : '保存配置')}
-              </button>
-            </div>
-          </div>
-        </div>
+          </DialogCard>
         </Overlay>
       ) : (
         <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>

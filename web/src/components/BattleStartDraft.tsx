@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Overlay } from './Overlay';
+import { Overlay, DialogCard } from './Overlay';
 import { useI18n } from '@/lib/i18n';
 
 // 报告里「起稿」的就地执行面板 —— 点了不跳走，在报告上原地把初稿写出来。
@@ -137,25 +137,49 @@ export function BattleStartDraft({ topicId, title }: { topicId: string; title: s
 
       {open && (
         <Overlay onClose={() => setOpen(false)} label={isEn ? 'Quick Draft' : '就地起稿'} closable={!streaming}>
-          <div className="card" style={{ width: 'min(560px, 94vw)', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
-            <div className="row-between" style={{ marginBottom: 6 }}>
-              <div className="card-title">{isEn ? '✎ Quick Draft' : '✎ 就地起稿'}</div>
-              {!streaming && (
-                <button className="btn btn-sm btn-ghost" onClick={() => setOpen(false)}>✕</button>
-              )}
-            </div>
-            <div className="small muted" style={{ marginBottom: 12 }}>
-              {isEn ? 'Topic · ' : '选题 · '}<b style={{ color: 'var(--text)' }}>{title}</b>{isEn ? ' ｜ In your persona & style, auto-saved to drafts once completed' : ' ｜ 走你的人设与原句风格，写完自动存进草稿箱'}
-            </div>
-
+          <DialogCard
+            size="md"
+            title={isEn ? '✎ Quick Draft' : '✎ 就地起稿'}
+            subtitle={
+              <>
+                {isEn ? 'Topic · ' : '选题 · '}
+                <b style={{ color: 'var(--text)' }}>{title}</b>
+                {isEn ? ' ｜ In your persona & style, auto-saved to drafts once completed' : ' ｜ 走你的人设与原句风格，写完自动存进草稿箱'}
+              </>
+            }
+            onClose={!streaming ? () => setOpen(false) : undefined}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              err ? (
+                <>
+                  {keyIssue && (
+                    <a href="/settings/keys" className="btn btn-sm">{isEn ? 'Configure Model Key →' : '去配模型 Key →'}</a>
+                  )}
+                  <button type="button" className="btn btn-sm btn-primary" onClick={run}>{isEn ? 'Retry' : '重试'}</button>
+                </>
+              ) : done ? (
+                <>
+                  <button type="button" className="btn btn-sm" onClick={() => setOpen(false)}>
+                    {isEn ? 'Done' : '完成'}
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={run} title={isEn ? 'Generate another draft for the same topic as a new version' : '按同一选题再生成一版，存为新版本'}>
+                    {isEn ? '↻ Another Version' : '↻ 再写一版'}
+                  </button>
+                  {draftId && (
+                    <a href={`/studio?draft=${draftId}`} className="btn btn-sm btn-primary">
+                      {isEn ? 'Open Editor →' : '去编辑器精修 →'}
+                    </a>
+                  )}
+                </>
+              ) : (
+                <button type="button" className="btn btn-sm" disabled>
+                  {streaming ? (isEn ? 'Writing…' : '正在写…') : (isEn ? 'Preparing…' : '准备中…')}
+                </button>
+              )
+            }
+          >
             {err ? (
-              <div className="stack" style={{ gap: 10 }}>
-                <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--red)', background: 'var(--red-soft)', border: '1px solid var(--red-soft)', borderRadius: 10, padding: '11px 13px' }}>{err}</div>
-                {keyIssue && (
-                  <a href="/settings/keys" className="btn btn-sm">{isEn ? 'Configure Model Key →' : '去配模型 Key →'}</a>
-                )}
-                <button className="btn btn-sm" onClick={run}>{isEn ? 'Retry' : '重试'}</button>
-              </div>
+              <div className="banner error">{err}</div>
             ) : (
               <>
                 <div
@@ -163,7 +187,7 @@ export function BattleStartDraft({ topicId, title }: { topicId: string; title: s
                   style={{
                     flex: 1, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 10,
                     padding: 14, fontSize: 13, lineHeight: 1.85, color: 'var(--text-2)',
-                    whiteSpace: 'pre-wrap', minHeight: 200, background: 'var(--surface)',
+                    whiteSpace: 'pre-wrap', minHeight: 220, background: 'var(--surface-2)',
                   }}
                 >
                   {preview || <span className="muted">{isEn ? 'Drafting in your persona style…' : '正在按你的风格起草…'}</span>}
@@ -171,7 +195,7 @@ export function BattleStartDraft({ topicId, title }: { topicId: string; title: s
                 </div>
 
                 {done && (
-                  <div className="small" style={{ marginTop: 10, color: 'var(--green)' }}>
+                  <div className="small" style={{ color: 'var(--green)' }}>
                     {isEn ? `✓ Draft version ${done.seq} generated, saved to drafts` : `✓ 已生成第 ${done.seq} 版初稿，存进草稿箱`}
                     {done.warning && <span style={{ color: 'var(--amber)' }}>｜⚠️ {done.warning}</span>}
                     {done.humanize?.changed && done.humanize.before != null && done.humanize.after != null && (
@@ -179,32 +203,9 @@ export function BattleStartDraft({ topicId, title }: { topicId: string; title: s
                     )}
                   </div>
                 )}
-
-                <div className="row" style={{ gap: 8, marginTop: 14 }}>
-                  {done ? (
-                    <>
-                      {draftId && (
-                        <a href={`/studio?draft=${draftId}`} className="btn btn-sm btn-primary" style={{ flex: 1, justifyContent: 'center' }}>
-                          {isEn ? 'Open Editor →' : '去编辑器精修 →'}
-                        </a>
-                      )}
-                      {/* 再 roll 一版：不满意就地重来，不用跳去编辑器。复投 draftId → 同一份草稿加新版本 */}
-                      <button className="btn btn-sm" onClick={run} title={isEn ? 'Generate another draft for the same topic as a new version' : '按同一选题再生成一版，存为新版本'}>
-                        {isEn ? '↻ Another Version' : '↻ 再写一版'}
-                      </button>
-                      <button className="btn btn-sm btn-ghost" onClick={() => setOpen(false)}>
-                        {isEn ? 'Done' : '完成'}
-                      </button>
-                    </>
-                  ) : (
-                    <button className="btn btn-sm" disabled style={{ flex: 1, justifyContent: 'center' }}>
-                      {streaming ? (isEn ? 'Writing…' : '正在写…') : (isEn ? 'Preparing…' : '准备中…')}
-                    </button>
-                  )}
-                </div>
               </>
             )}
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

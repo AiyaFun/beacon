@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { AccountSwitcher } from './AccountSwitcher';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { NotificationBell } from './NotificationBell';
 import { ModelStatusBadge } from './ModelStatusBadge';
 import { MobileNav } from './MobileNav';
+import { Icon } from './icons';
 import { visibleNav } from '@/lib/nav';
 import { api } from '@/lib/api';
 
@@ -61,6 +63,14 @@ export function Topbar() {
       </div>
       <div className="spacer" />
       <ModelStatusBadge isDemo={Boolean((session as any)?.isDemo)} rawLabel="智能体调度引擎" />
+      <Link
+        href="/settings"
+        className="topbar-icon-btn"
+        title="系统设置"
+        aria-label="系统设置"
+      >
+        <Icon.settings size={16} />
+      </Link>
       <LanguageSwitcher />
       <NotificationBell count={notifCount} items={notifItems} />
     </div>

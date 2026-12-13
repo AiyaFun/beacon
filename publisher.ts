@@ -100,9 +100,11 @@ async function receipt(taskId: string, status: 'filled' | 'published' | 'failed'
 
 type BrowserTask = { id: string; kind: string; payload: Record<string, unknown> };
 
-/** 领一条浏览器任务。一次一条：这台机器串行做，领一批也只能一条条来。 */
+/** 领一条浏览器任务。只声明 open_and_read，防止误领并销毁插件/桌面端的采集任务。 */
 async function claimBrowserTask(): Promise<BrowserTask | null> {
-  const r = await api<{ task?: BrowserTask | null }>('/api/ingest/tasks');
+  const r = await api<{ task?: BrowserTask | null }>('/api/ingest/tasks', {
+    headers: { 'x-beacon-ingest-kinds': 'open_and_read' },
+  });
   return r?.task ?? null;
 }
 

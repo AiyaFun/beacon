@@ -180,7 +180,8 @@
     }
     if (titleEl) setInputValue(titleEl, task.title || '');
     if (bodyEl) {
-      const body = [task.content || '', (task.topics || []).map((t) => `#${t}`).join(' ')].filter(Boolean).join('\n\n');
+      const mergedTags = Array.from(new Set([...(task.tags || []), ...(task.topics || [])].map((t) => String(t).replace(/^[#＃]+/, '').trim()).filter(Boolean)));
+      const body = [task.content || '', mergedTags.map((t) => `#${t}`).join(' ')].filter(Boolean).join('\n\n');
       if (bodyEl.tagName === 'TEXTAREA' || bodyEl.tagName === 'INPUT') setInputValue(bodyEl, body);
       else setEditable(bodyEl, body);
     }
@@ -222,7 +223,9 @@
 
   async function copyFallback(task) {
     try {
-      await navigator.clipboard.writeText(`${task.title}\n\n${task.content}`);
+      const mergedTags = Array.from(new Set([...(task.tags || []), ...(task.topics || [])].map((t) => String(t).replace(/^[#＃]+/, '').trim()).filter(Boolean)));
+      const tagLine = mergedTags.length ? '\n\n' + mergedTags.map((t) => `#${t}`).join(' ') : '';
+      await navigator.clipboard.writeText(`${task.title}\n\n${task.content}${tagLine}`);
     } catch {
       /* 剪贴板可能因为页面没聚焦而失败，不影响主流程 */
     }

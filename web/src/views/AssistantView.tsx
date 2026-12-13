@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { HubHeader } from '@/components/HubHeader';
@@ -9,16 +10,12 @@ import { AgentPanel } from '../app/(app)/assistant/AgentPanel';
 export default function AssistantView() {
   const { lang } = useI18n();
   const isEn = lang === 'en';
+  const searchParams = useSearchParams();
+  const runId = searchParams.get('run');
 
-  const [runId, setRunId] = useState<string | null>(null);
   const [tools, setTools] = useState<any[]>([]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const sp = new URLSearchParams(window.location.search);
-      setRunId(sp.get('run'));
-    }
-
     // Load available tools
     api.get('/api/app/assistant/overview').then((res) => {
       if (res && res.tools) {
@@ -28,7 +25,7 @@ export default function AssistantView() {
   }, []);
 
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', paddingBottom: 40 }}>
+    <div className="page-shell">
       <HubHeader
         title={isEn ? 'Execution View' : '执行过程'}
         hint={

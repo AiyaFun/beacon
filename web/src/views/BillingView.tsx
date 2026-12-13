@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n';
 import { Card, Stat, Empty } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { HubHeader } from '@/components/HubHeader';
+import { SettingsTabs } from '@/components/SettingsTabs';
 import { PRICING, TRIAL_DAYS, BYOK_LIFETIME_FEN, LIFETIME_MONTHS } from '@/lib/pay/pricing';
 import { planFeatures } from '@/lib/pay/features';
 import { invoiceContact } from '@/lib/constants';
@@ -131,19 +132,20 @@ export default function BillingView() {
   };
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
-        title={dict.settings?.billingTitle || (lang === 'en' ? 'Subscription & Billing' : '套餐与计费')}
+        title={lang === 'en' ? 'Settings' : '系统设置'}
         hint={
           lang === 'en'
             ? `New users get ${TRIAL_DAYS} days free Pro trial · Pay via WeChat / Stripe · Manual renewal`
             : `新用户注册即送 ${TRIAL_DAYS} 天标准版 · 微信扫码支付 · 手动续费`
         }
+        tabs={<SettingsTabs active="billing" inline />}
         action={<span className="badge badge-gradient-brand">{planLabels[current] ?? current}</span>}
       />
 
       {error && (
-        <div className="banner error" style={{ marginBottom: 16 }}>
+        <div className="banner error">
           {error}
         </div>
       )}
@@ -204,7 +206,7 @@ export default function BillingView() {
       </div>
 
       {expired && (
-        <div className="alert-gradient-brand" style={{ padding: '14px 18px', marginBottom: 20 }}>
+        <div className="alert-gradient-brand" style={{ padding: '14px 18px' }}>
           <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
             <div className="icon-box-brand">
               <Icon.shield size={18} />
@@ -233,7 +235,7 @@ export default function BillingView() {
         </div>
       )}
 
-      <div className="grid grid-2" style={{ marginBottom: 20, gap: 20 }}>
+      <div className="grid grid-2" style={{ gap: 20 }}>
         {(['personal', 'byok'] as const).map((p) => {
           const isCurrent = current === p;
           const isFeatured = p === 'personal';
@@ -431,7 +433,6 @@ export default function BillingView() {
             ? 'Bills track what you spent; this ledger tracks what you produced · Real database metrics, zero AI cost'
             : '账单只算「你花了多少」，这张算「你产出了多少」· 全部来自真实库记录，零 AI 成本'
         }
-        style={{ marginBottom: 20 }}
       >
         {valueReceipt.total === 0 ? (
           <Empty
@@ -495,7 +496,6 @@ export default function BillingView() {
             ? 'Actual AI calls (excluding simulation) · Refund eligibility based on this'
             : '真实 AI 调用次数（不含模拟）· 退款「是否已使用」以此为准'
         }
-        style={{ marginBottom: 20 }}
       >
         <div className="grid grid-5" style={{ marginBottom: 16 }}>
           <Stat
@@ -757,7 +757,6 @@ export default function BillingView() {
       <Card
         title={lang === 'en' ? 'Invoices & Legal Agreements' : '开具发票与法律协议'}
         sub={lang === 'en' ? 'Paid orders only · Manual electronic VAT invoice issuance' : '仅已支付订单 · 人工开具电子普通发票'}
-        style={{ marginTop: 16 }}
       >
         <div className="stack" style={{ gap: 10 }}>
           <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
@@ -796,6 +795,6 @@ export default function BillingView() {
           </div>
         </div>
       </Card>
-    </>
+    </div>
   );
 }

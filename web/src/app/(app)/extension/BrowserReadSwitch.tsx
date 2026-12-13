@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actSetBrowserRead } from './actions';
 import { useI18n } from '@/lib/i18n';
@@ -46,6 +46,10 @@ export function BrowserReadSwitch({
   const [local, setLocal] = useState(enabled);
   const [err, setErr] = useState('');
 
+  useEffect(() => {
+    setLocal(enabled);
+  }, [enabled]);
+
   function toggle(next: boolean) {
     setLocal(next); // 乐观：等一次往返再翻会让人以为没点上
     setErr('');
@@ -66,7 +70,7 @@ export function BrowserReadSwitch({
   }
 
   return (
-    <div className="card" style={{ padding: 14, marginTop: 12 }}>
+    <div className="card">
       <div className="row-between wrap" style={{ gap: 10, alignItems: 'flex-start' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 650 }}>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/icons';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { TierBadge } from '@/components/ui';
 import { COVER_SPEC_OPTIONS, specForPlatform, coverSpec, planCoverJobs, WECHAT_MAIN_SPEC, WECHAT_SQUARE_SPEC } from '@/lib/cover/specs';
 import { COVER_STYLE_OPTIONS, COVER_FONTS, COVER_DECORS, DEFAULT_COVER_FONT, rankStylesForPersona } from '@/lib/cover/styles';
@@ -872,20 +872,26 @@ export function CoverStation({
       {/* 更多选项弹层：字体倾向 / 装饰 / 备注 */}
       {showMore && (
         <Overlay label={lang === 'en' ? 'More Cover Options' : '封面更多选项'} onClose={() => setShowMore(false)}>
-          <div className="card" style={{ padding: 20, background: 'var(--surface)', width: 520, maxWidth: '94vw', maxHeight: '88vh', overflowY: 'auto' }}>
-            <div className="row-between" style={{ marginBottom: 12 }}>
-              <b className="small">{lang === 'en' ? 'More Options' : '更多选项'}</b>
-              <button className="btn btn-xs btn-ghost" onClick={() => setShowMore(false)}>
-                {lang === 'en' ? 'Close' : '关闭'}
+          <DialogCard
+            size="md"
+            title={lang === 'en' ? 'More Cover Options' : '封面更多选项'}
+            subtitle={lang === 'en' ? 'Typography sentiment, decorative elements, and extra prompt instructions' : '微调字体倾向、装饰点缀与额外画面描述'}
+            onClose={() => setShowMore(false)}
+            closeLabel={lang === 'en' ? 'Close' : '关闭'}
+            footer={
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowMore(false)}>
+                {lang === 'en' ? 'Done' : '完成'}
               </button>
-            </div>
-            <div className="field">
+            }
+          >
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{lang === 'en' ? 'Typography Sentiment' : '字体倾向'}</label>
               <div className="row wrap" style={{ gap: 6 }}>
                 {COVER_FONTS.map((f) => (
                   <button
                     key={f.key}
-                    className={`btn btn-sm ${fontKey === f.key ? 'btn-accent' : 'btn-ghost'}`}
+                    type="button"
+                    className={`btn btn-sm ${fontKey === f.key ? 'btn-primary' : ''}`}
                     onClick={() => setFontKey(f.key)}
                     title={f.prompt || (lang === 'en' ? 'Determined by style' : '由风格决定')}
                   >
@@ -899,7 +905,7 @@ export function CoverStation({
                   : '这是给 AI 的「字体感」描述，不是真字体文件——所以这里不做预览，实际字形以出图为准。'}
               </div>
             </div>
-            <div className="field" style={{ marginTop: 12 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{lang === 'en' ? 'Decorations (Multi-select)' : '装饰点缀（可多选）'}</label>
               <div className="row wrap" style={{ gap: 6 }}>
                 {COVER_DECORS.map((d) => {
@@ -907,7 +913,8 @@ export function CoverStation({
                   return (
                     <button
                       key={d.key}
-                      className={`btn btn-sm ${on ? 'btn-accent' : 'btn-ghost'}`}
+                      type="button"
+                      className={`btn btn-sm ${on ? 'btn-primary' : ''}`}
                       onClick={() => setDecors((p) => (on ? p.filter((x) => x !== d.key) : [...p, d.key]))}
                       title={d.prompt}
                     >
@@ -917,10 +924,10 @@ export function CoverStation({
                 })}
               </div>
             </div>
-            <div className="field" style={{ marginTop: 12 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{lang === 'en' ? 'Additional Prompt Instructions (Optional)' : '给 AI 的其他要求（可选）'}</label>
               <textarea
-                className="input"
+                className="textarea"
                 rows={3}
                 placeholder={lang === 'en' ? 'E.g.: Coffee shop background / Cool color tone / Subject on the right' : '比如：背景要有咖啡馆 / 整体偏冷色 / 人物放右边'}
                 value={extra}
@@ -928,30 +935,34 @@ export function CoverStation({
                 onChange={(e) => setExtra(e.target.value)}
               />
             </div>
-          </div>
+          </DialogCard>
         </Overlay>
       )}
 
       {/* 全部风格弹层 */}
       {showAllStyles && (
         <Overlay label={lang === 'en' ? 'Select Cover Style' : '选择封面风格'} onClose={() => setShowAllStyles(false)}>
-          <div className="card" style={{ padding: 20, background: 'var(--surface)', width: 720, maxWidth: '94vw', maxHeight: '88vh', overflowY: 'auto' }}>
-            <div className="row-between" style={{ marginBottom: 12 }}>
-              <b className="small">{lang === 'en' ? 'Cover Styles' : '封面风格'}</b>
-              <button className="btn btn-xs btn-ghost" onClick={() => setShowAllStyles(false)}>
+          <DialogCard
+            size="lg"
+            title={lang === 'en' ? 'Select Cover Style' : '选择封面风格'}
+            subtitle={
+              lang === 'en'
+                ? `Select a style to generate. Check boxes on top-right to compare multiple styles (up to ${MAX_COVER_IMAGES}, generates 1 each).`
+                : `点一个 = 用它出图。想一次比几种，勾右上角的方框多选（最多 ${MAX_COVER_IMAGES} 个，各出一张）。`
+            }
+            onClose={() => setShowAllStyles(false)}
+            closeLabel={lang === 'en' ? 'Close' : '关闭'}
+            footer={
+              <button type="button" className="btn btn-sm" onClick={() => setShowAllStyles(false)}>
                 {lang === 'en' ? 'Close' : '关闭'}
               </button>
-            </div>
-            <div className="small muted" style={{ marginBottom: 10, lineHeight: 1.6 }}>
-              {lang === 'en'
-                ? `Select a style to generate. Check boxes on top-right to compare multiple styles (up to ${MAX_COVER_IMAGES}, generates 1 each).`
-                : `点一个 = 用它出图。想一次比几种，勾右上角的方框多选（最多 ${MAX_COVER_IMAGES} 个，各出一张）。`}
-            </div>
+            }
+          >
 
             {presets.length > 0 && (
-              <>
-                <b className="small" style={{ display: 'block', marginBottom: 6 }}>{lang === 'en' ? 'My Custom Styles' : '我的风格'}</b>
-                <div className="grid grid-2" style={{ gap: 8, marginBottom: 14 }}>
+              <div>
+                <b className="small" style={{ display: 'block', marginBottom: 8 }}>{lang === 'en' ? 'My Custom Styles' : '我的风格'}</b>
+                <div className="grid grid-2" style={{ gap: 10 }}>
                   {presets.map((p) => {
                     const key = `custom:${p.id}`;
                     return (
@@ -961,12 +972,13 @@ export function CoverStation({
                         style={{
                           padding: 12,
                           boxShadow: 'none',
-                          background: styleKey === key ? 'var(--accent-soft)' : 'var(--surface-2)',
-                          border: styleKey === key ? '1px solid var(--accent)' : '1px solid var(--border)',
+                          background: styleKey === key ? 'var(--brand-soft)' : 'var(--surface-2)',
+                          border: styleKey === key ? '1px solid var(--brand)' : '1px solid var(--border)',
                         }}
                       >
                         <div className="row-between" style={{ gap: 8, alignItems: 'flex-start' }}>
                           <button
+                            type="button"
                             style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', flex: 1 }}
                             onClick={() => {
                               setStyleKey(key);
@@ -978,6 +990,7 @@ export function CoverStation({
                             <div className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>{p.description.slice(0, 60)}{p.description.length > 60 ? '…' : ''}</div>
                           </button>
                           <button
+                            type="button"
                             className="btn btn-xs btn-ghost"
                             title={lang === 'en' ? 'Delete this style' : '删掉这个风格'}
                             onClick={async () => {
@@ -991,120 +1004,126 @@ export function CoverStation({
                     );
                   })}
                 </div>
-              </>
+              </div>
             )}
 
-            <b className="small" style={{ display: 'block', marginBottom: 6 }}>{lang === 'en' ? 'Built-in Styles' : '内置风格'}</b>
-            <div className="grid grid-2" style={{ gap: 8 }}>
-              {ranked.map(({ style, recommended }) => {
-                const checked = multiStyles.includes(style.key);
-                return (
-                  <div
-                    key={style.key}
-                    className="card"
-                    style={{
-                      padding: 12,
-                      boxShadow: 'none',
-                      background: styleKey === style.key ? 'var(--accent-soft)' : 'var(--surface-2)',
-                      border: styleKey === style.key || checked ? '1px solid var(--accent)' : '1px solid var(--border)',
-                    }}
-                  >
-                    <div className="row-between" style={{ gap: 8, alignItems: 'flex-start' }}>
-                      <button
-                        style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', flex: 1 }}
-                        onClick={() => {
-                          setStyleKey(style.key);
-                          setShowAllStyles(false);
-                          if (result) void generate({ styleKey: style.key, reuseMeta: true });
-                        }}
-                      >
-                        <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
-                          <b className="small">{style.name}</b>
-                          {recommended && (
-                            <span className="badge badge-brand" style={{ fontSize: 10 }}>
-                              {lang === 'en' ? 'Recommended for Your Niche' : '按你的赛道推荐'}
-                            </span>
-                          )}
-                          {style.portraitFriendly && (
-                            <span className="badge badge-gray" style={{ fontSize: 10 }}>
-                              {lang === 'en' ? 'Portrait Friendly' : '适合人像'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>{style.hint}</div>
-                      </button>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        title={lang === 'en' ? 'Compare styles: checked items will generate 1 each' : '一次比几种：勾上的各出一张'}
-                        onChange={(e) =>
-                          setMultiStyles((prev) =>
-                            e.target.checked
-                              ? [...prev, style.key].slice(0, MAX_COVER_IMAGES)
-                              : prev.filter((k) => k !== style.key),
-                          )
-                        }
-                      />
+            <div>
+              <b className="small" style={{ display: 'block', marginBottom: 8 }}>{lang === 'en' ? 'Built-in Styles' : '内置风格'}</b>
+              <div className="grid grid-2" style={{ gap: 10 }}>
+                {ranked.map(({ style, recommended }) => {
+                  const checked = multiStyles.includes(style.key);
+                  return (
+                    <div
+                      key={style.key}
+                      className="card"
+                      style={{
+                        padding: 12,
+                        boxShadow: 'none',
+                        background: styleKey === style.key ? 'var(--brand-soft)' : 'var(--surface-2)',
+                        border: styleKey === style.key || checked ? '1px solid var(--brand)' : '1px solid var(--border)',
+                      }}
+                    >
+                      <div className="row-between" style={{ gap: 8, alignItems: 'flex-start' }}>
+                        <button
+                          type="button"
+                          style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', flex: 1 }}
+                          onClick={() => {
+                            setStyleKey(style.key);
+                            setShowAllStyles(false);
+                            if (result) void generate({ styleKey: style.key, reuseMeta: true });
+                          }}
+                        >
+                          <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
+                            <b className="small">{style.name}</b>
+                            {recommended && (
+                              <span className="badge badge-brand" style={{ fontSize: 10 }}>
+                                {lang === 'en' ? 'Recommended for Your Niche' : '按你的赛道推荐'}
+                              </span>
+                            )}
+                            {style.portraitFriendly && (
+                              <span className="badge badge-gray" style={{ fontSize: 10 }}>
+                                {lang === 'en' ? 'Portrait Friendly' : '适合人像'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>{style.hint}</div>
+                        </button>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          title={lang === 'en' ? 'Compare styles: checked items will generate 1 each' : '一次比几种：勾上的各出一张'}
+                          onChange={(e) =>
+                            setMultiStyles((prev) =>
+                              e.target.checked
+                                ? [...prev, style.key].slice(0, MAX_COVER_IMAGES)
+                                : prev.filter((k) => k !== style.key),
+                            )
+                          }
+                        />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
 
             {/* 自己写一个：描述原样进提示词，不替他 AI 扩写（要花钱、会走样） */}
-            <div className="divider" />
-            <b className="small" style={{ display: 'block', marginBottom: 6 }}>{lang === 'en' ? 'Create a Custom Style' : '自己写一个风格'}</b>
-            <div className="stack" style={{ gap: 8 }}>
-              <input
-                className="input"
-                placeholder={lang === 'en' ? 'Style name, e.g. "My Dark Gold Theme"' : '风格名字，比如「我的黑金系列」'}
-                value={newStyleName}
-                maxLength={20}
-                onChange={(e) => setNewStyleName(e.target.value)}
-              />
-              <textarea
-                className="input"
-                rows={3}
-                placeholder={lang === 'en'
-                  ? 'Visual details: colors, background, typography layout, mood. The more specific, the closer the result.'
-                  : '画面长什么样：配色、背景、字怎么排、什么氛围。写得越具体，出图越像你要的。'}
-                value={newStyleDesc}
-                maxLength={600}
-                onChange={(e) => setNewStyleDesc(e.target.value)}
-              />
-              <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-                <button
-                  className="btn btn-sm"
-                  disabled={busy === 'style'}
-                  onClick={async () => {
-                    setStyleErr('');
-                    setBusy('style');
-                    const r = (await goApp('studio/covers/style/save', { name: newStyleName, description: newStyleDesc })) ?? (await actSaveStylePreset(newStyleName, newStyleDesc));
-                    setBusy('');
-                    if (r.ok) {
-                      setPresets(r.presets);
-                      setNewStyleName('');
-                      setNewStyleDesc('');
-                    } else {
-                      setStyleErr(r.error);
-                    }
-                  }}
-                >
-                  {lang === 'en' ? 'Save to My Styles' : '存进我的风格'}
-                </button>
-                {styleErr && <span className="small" style={{ color: 'var(--red)' }}>{styleErr}</span>}
-                <span className="small muted">
-                  {lang === 'en' ? 'Your description will be passed directly to the image model without rewriting.' : '你写的这段会原样发给出图模型，不会被改写。'}
-                </span>
+            <div className="divider" style={{ margin: '4px 0' }} />
+            <div>
+              <b className="small" style={{ display: 'block', marginBottom: 8 }}>{lang === 'en' ? 'Create a Custom Style' : '自己写一个风格'}</b>
+              <div className="stack" style={{ gap: 8 }}>
+                <input
+                  className="input"
+                  placeholder={lang === 'en' ? 'Style name, e.g. "My Dark Gold Theme"' : '风格名字，比如「我的黑金系列」'}
+                  value={newStyleName}
+                  maxLength={20}
+                  onChange={(e) => setNewStyleName(e.target.value)}
+                />
+                <textarea
+                  className="textarea"
+                  rows={3}
+                  placeholder={lang === 'en'
+                    ? 'Visual details: colors, background, typography layout, mood. The more specific, the closer the result.'
+                    : '画面长什么样：配色、背景、字怎么排、什么氛围。写得越具体，出图越像你要的。'}
+                  value={newStyleDesc}
+                  maxLength={600}
+                  onChange={(e) => setNewStyleDesc(e.target.value)}
+                />
+                <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={busy === 'style'}
+                    onClick={async () => {
+                      setStyleErr('');
+                      setBusy('style');
+                      const r = (await goApp('studio/covers/style/save', { name: newStyleName, description: newStyleDesc })) ?? (await actSaveStylePreset(newStyleName, newStyleDesc));
+                      setBusy('');
+                      if (r.ok) {
+                        setPresets(r.presets);
+                        setNewStyleName('');
+                        setNewStyleDesc('');
+                      } else {
+                        setStyleErr(r.error);
+                      }
+                    }}
+                  >
+                    {lang === 'en' ? 'Save to My Styles' : '存进我的风格'}
+                  </button>
+                  {styleErr && <span className="small" style={{ color: 'var(--red)' }}>{styleErr}</span>}
+                  <span className="small muted">
+                    {lang === 'en' ? 'Your description will be passed directly to the image model without rewriting.' : '你写的这段会原样发给出图模型，不会被改写。'}
+                  </span>
+                </div>
               </div>
             </div>
 
             {result && (
-              <div className="small muted" style={{ marginTop: 10 }}>
+              <div className="small muted">
                 {lang === 'en' ? 'With existing results, clicking a style will immediately reroll with the same headline copy.' : '已有结果时，点一个风格会直接用同一套文案再出一张。'}
               </div>
             )}
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </div>

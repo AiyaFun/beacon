@@ -27,12 +27,26 @@ func (a *App) topicsLLM(w http.ResponseWriter, r *http.Request, mode string) {
 		notMigrated(w, "topics store")
 		return
 	}
+	var reqBody struct {
+		Mix *struct {
+			ShortPost   int `json:"shortPost"`
+			LongArticle int `json:"longArticle"`
+			Video       int `json:"video"`
+		} `json:"mix"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&reqBody)
 	hot, _ := ad.ListAgentHot(r.Context(), 20)
 	existing, _ := ad.ListAgentTopics(r.Context(), s.AccountID, "", 20)
+	libItems, _, _ := ad.SearchAgentLibrary(r.Context(), s.WorkspaceID, s.AccountID, "", 12)
+	rivals, _ := ad.ListAgentCompetitors(r.Context(), s.WorkspaceID)
+	materials, _ := ad.ListAgentMaterials(r.Context(), s.AccountID)
+	memories, _ := ad.ListPersonaMemories(r.Context(), s.WorkspaceID, s.AccountID)
 	// 完整粗排（轮23-2，含轮22-1 fit）：heat 批内归一×0.30 + fit×0.40 + 饱和倒U×0.15 + 时效×0.15 + 平台亲和 0.08。
+	personaSummary := ""
 	if ps, ok := a.Store.(store.PersonaReadStore); ok {
 		if raw, _, err := ps.AccountPersonaRaw(r.Context(), s.AccountID); err == nil {
 			card := parsePersonaCard(raw)
+			personaSummary = strings.TrimSpace(card.Identity + " / " + card.Niche + " / " + card.Audience)
 			titles := make([]string, len(hot))
 			rawHeat := make([]float64, len(hot))
 			for i, hh := range hot {
@@ -69,20 +83,70 @@ func (a *App) topicsLLM(w http.ResponseWriter, r *http.Request, mode string) {
 			hot = ordered
 		}
 	}
-	var hb, eb strings.Builder
+	var hb, eb, multiBuf strings.Builder
 	for _, h := range hot {
-		hb.WriteString("- " + h.Source + " " + h.Title + "\n")
+		hb.WriteString("- [" + h.Source + "|" + h.Lifecycle + "] " + h.Title + "\n")
 	}
 	for _, t := range existing {
 		eb.WriteString("- " + t.Title + "（" + t.State + "）\n")
 	}
+	if len(libItems) > 0 {
+		multiBuf.WriteString("\n灵感剪藏与评论区提问：\n")
+		for _, it := range libItems {
+			multiBuf.WriteString("- [" + it.Source + "] " + it.Title + "\n")
+		}
+	}
+	if len(rivals) > 0 {
+		multiBuf.WriteString("\n关注的对标账号：\n")
+		for i, rv := range rivals {
+			if i >= 6 {
+				break
+			}
+			multiBuf.WriteString("- " + rv.Platform + " " + rv.Name + "\n")
+		}
+	}
+	if len(materials) > 0 {
+		multiBuf.WriteString("\n创作者真实经历素材：\n")
+		for i, m := range materials {
+			if i >= 5 {
+				break
+			}
+			multiBuf.WriteString("- [" + m.Type + "] " + truncRunes(m.Content, 80) + "\n")
+		}
+	}
+	if len(memories) > 0 {
+		multiBuf.WriteString("\n账号历史复盘与偏好记忆：\n")
+		for i, mem := range memories {
+			if i >= 5 {
+				break
+			}
+			if !memoryThreat(mem.Content) {
+				multiBuf.WriteString("- " + truncRunes(mem.Content, 80) + "\n")
+			}
+		}
+	}
 	instruction := map[string]string{
-		"generate":  "基于热榜与账号已有选题，生成 6 条新选题，不要与已有重复。",
-		"replenish": "为账号补充 4 条常青储备选题（evergreen 向，何时做都行）。",
+		"generate":  "综合全网热榜、灵感/评论区提问、账号人设与个人经历素材，生成 6 条高差异化新选题，不要与已有重复。",
+		"replenish": "为账号补充 4 条常青储备选题（queue=evergreen，sourceType=evergreen，何时做都行）。",
 	}[mode]
-	raw, ok2 := a.llmCall(w, r, s, "generation",
-		"你是选题策划。只输出 JSON：{\"topics\":[{\"id\":\"重评分时填已有id\",\"title\":\"\",\"angle\":\"差异化切入角\",\"totalScore\":0}]}。不编造热榜里没有的事实热度。",
-		instruction+"\n\n热榜：\n"+hb.String()+"\n已有选题：\n"+eb.String(), 0.6, true)
+	if mode == "generate" && reqBody.Mix != nil {
+		total := reqBody.Mix.ShortPost + reqBody.Mix.LongArticle + reqBody.Mix.Video
+		if total > 0 && total <= 12 {
+			instruction += "\n本次体裁配比要求："
+			if reqBody.Mix.ShortPost > 0 {
+				instruction += "短帖 " + strings.TrimSpace(string(rune('0'+min(reqBody.Mix.ShortPost, 9)))) + " 条、"
+			}
+			if reqBody.Mix.LongArticle > 0 {
+				instruction += "长文 " + strings.TrimSpace(string(rune('0'+min(reqBody.Mix.LongArticle, 9)))) + " 条、"
+			}
+			if reqBody.Mix.Video > 0 {
+				instruction += "视频脚本 " + strings.TrimSpace(string(rune('0'+min(reqBody.Mix.Video, 9)))) + " 条。"
+			}
+		}
+	}
+	raw, ok2 := a.llmCall(w, r, s, "scoring",
+		"你是资深新媒体选题总编。严格只输出 JSON：{\"topics\":[{\"title\":\"选题标题\",\"angle\":\"差异化切入角\",\"angleShape\":\"definition|comparison|list|process|judgment\",\"rationale\":\"为什么值得现在做（1-2句）\",\"evidence\":\"来源依据\",\"windowHint\":\"抢跑窗口提示（如还在涨/峰值窗口/常青）\",\"sourceType\":\"hot|competitor|comment|inspiration|gap|evergreen\",\"queue\":\"today|week|evergreen\",\"blueSea\":0.75,\"scores\":{\"traffic\":80,\"personaFit\":85,\"differentiation\":78,\"monetization\":70,\"compliance\":90,\"cost\":75}}]}。严禁编造热榜里没有的事实数据。",
+		"账号定位："+personaSummary+"\n"+instruction+"\n\n热榜（已按热度×人设×蓝海粗排）：\n"+hb.String()+multiBuf.String()+"\n已有选题（请避重）：\n"+eb.String(), 0.55, true)
 	if !ok2 {
 		return
 	}
@@ -99,9 +163,63 @@ func (a *App) topicsLLM(w http.ResponseWriter, r *http.Request, mode string) {
 		if strings.TrimSpace(title) == "" {
 			continue
 		}
-		score, _ := m["totalScore"].(float64)
 		angle, _ := m["angle"].(string)
-		rows = append(rows, store.AgentTopicRow{Title: title, Angle: angle, TotalScore: score, State: "recommended"})
+		rationale, _ := m["rationale"].(string)
+		evidence, _ := m["evidence"].(string)
+		windowHint, _ := m["windowHint"].(string)
+		sourceType, _ := m["sourceType"].(string)
+		queue, _ := m["queue"].(string)
+		shapeStr, _ := m["angleShape"].(string)
+		if mode == "replenish" {
+			queue = "evergreen"
+			sourceType = "evergreen"
+		}
+		if queue != "today" && queue != "week" && queue != "evergreen" {
+			queue = "today"
+		}
+		if sourceType == "" {
+			sourceType = "hot"
+		}
+		scoresMap := map[string]float64{
+			"traffic": 65, "personaFit": 65, "differentiation": 60,
+			"monetization": 55, "compliance": 80, "cost": 60,
+		}
+		if sm, ok := m["scores"].(map[string]any); ok {
+			for k := range scoresMap {
+				if v, ok := sm[k].(float64); ok && v >= 0 && v <= 100 {
+					scoresMap[k] = v
+				}
+			}
+		}
+		totalScore := scoresMap["traffic"]*0.25 + scoresMap["personaFit"]*0.25 + scoresMap["differentiation"]*0.20 +
+			scoresMap["monetization"]*0.15 + scoresMap["compliance"]*0.10 + scoresMap["cost"]*0.05
+		if ts, ok := m["totalScore"].(float64); ok && ts > 0 && m["scores"] == nil {
+			totalScore = ts
+		}
+		scoresJSON, _ := json.Marshal(scoresMap)
+		var blueSeaPtr *float64
+		if bs, ok := m["blueSea"].(float64); ok && bs >= 0 && bs <= 1 {
+			v := bs
+			blueSeaPtr = &v
+		}
+		normShape := ""
+		if ns := normalizeAngleShape(shapeStr); ns != nil {
+			normShape = *ns
+		}
+		rows = append(rows, store.AgentTopicRow{
+			Title:      strings.TrimSpace(title),
+			Angle:      strings.TrimSpace(angle),
+			TotalScore: float64(int(totalScore + 0.5)),
+			State:      "recommended",
+			Rationale:  strings.TrimSpace(rationale),
+			Scores:     string(scoresJSON),
+			SourceType: sourceType,
+			Queue:      queue,
+			Evidence:   strings.TrimSpace(evidence),
+			WindowHint: strings.TrimSpace(windowHint),
+			AngleShape: normShape,
+			BlueSea:    blueSeaPtr,
+		})
 	}
 	if len(rows) == 0 {
 		studioFail(w, "模型没生成可用选题，请重试")
@@ -153,6 +271,13 @@ func (a *App) dataReview(w http.ResponseWriter, r *http.Request, _ map[string]st
 	if parsed == nil {
 		studioFail(w, "复盘结果解析失败，请重试")
 		return
+	}
+	if id := firstNonEmpty(b.RecordID, b.ID); id != "" {
+		if jc, ok4 := a.jobStore(); ok4 {
+			if rawBytes, merr := json.Marshal(parsed); merr == nil {
+				_ = jc.CreateReview(r.Context(), s.AccountID, "article", id, "", string(rawBytes), false)
+			}
+		}
 	}
 	parsed["ok"] = true
 	httpx.JSON(w, 200, parsed)

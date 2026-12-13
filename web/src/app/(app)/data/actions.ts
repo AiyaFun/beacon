@@ -26,7 +26,7 @@ export async function actAttachPublishUrl(params: {
 }
 
 export async function actImportOwnPosts(csvText: string) {
-  return await api.post('/api/app/data/import-posts', { csvText });
+  return await api.post('/api/app/data/import', { csvText });
 }
 
 export async function actExportData(format: string) {
@@ -34,5 +34,5 @@ export async function actExportData(format: string) {
 }
 
 export async function actGenerateReview(publishId: string) {
-  return await api.post('/api/app/data/review', { publishId });
+  return await api.post('/api/app/data/generate-review', { publishId });
 }

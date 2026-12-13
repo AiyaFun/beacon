@@ -217,6 +217,26 @@ func (p *Postgres) ClaimPublishTasks(ctx context.Context, ws, claimer, platform 
 	}
 	return out, rows.Err()
 }
+func (p *Postgres) PeekPublishTasks(ctx context.Context, ws, platform string, limit int) ([]PublishTask, error) {
+	rows, err := p.Pool.Query(ctx, `SELECT t.id, t.platform, t.status, t.title, t.content, t.extra
+		FROM "PublishTask" t JOIN "PublishPlan" pl ON pl.id=t."planId"
+		WHERE pl."workspaceId"=$1 AND pl.status='open' AND t.channel='extension' AND t.status IN ('ready','filled')
+		  AND ($2='' OR t.platform=$2)
+		ORDER BY t."createdAt" ASC LIMIT $3`, ws, platform, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PublishTask
+	for rows.Next() {
+		var t PublishTask
+		if err := rows.Scan(&t.ID, &t.Platform, &t.Status, &t.Title, &t.Content, &t.Extra); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
 func (p *Postgres) ApplyPublishReceipt(ctx context.Context, ws, taskID, status string, url, errText *string) error {
 	// 状态校验（批5防双发）：只允许 ready/filled -> filled/published/failed；已 published 再回 published 幂等放行，其余迟到回执拒绝。
 	// publishedUrl 用 COALESCE 保留已有链接，防止不含链接的重复回执把它抹空。

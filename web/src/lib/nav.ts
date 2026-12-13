@@ -106,8 +106,8 @@ export const NAV: NavGroup[] = [
       { href: '/hotlists', label: '看情报', icon: 'radar', hint: '看热点 / 看同行 / 我存的资料 · 页顶标签互切', covers: ['/competitors', '/library'] },
 
       { href: '/topics', label: '挑选题', icon: 'bulb', hint: '选题引擎 · 候选与六维评分；灵感箱、找角度在页内标签' },
-      // 2026-08-26 做内容四合一：四条收成一条，页顶标签互切（components/MakeTabs.tsx）
-      { href: '/studio', label: '做内容', icon: 'pen', hint: '写稿 / 配图 / 查红线 / 发出去 · 页顶标签互切', covers: ['/images', '/compliance', '/publish'] },
+      // 2026-08-26 做内容五合一：页顶标签互切（components/MakeTabs.tsx）
+      { href: '/studio', label: '做内容', icon: 'pen', hint: '写稿 / 爆款工具箱 / 配图 / 查红线 / 发出去 · 页顶标签互切', covers: ['/toolkit', '/images', '/compliance', '/publish'] },
       { href: '/data', label: '看效果', icon: 'chart', hint: '数据看板 / 爆款基因 / 平台算法教练 · 页内三标签' },
       { href: '/persona', label: '记忆与素材', icon: 'user', hint: '记忆与人设 / 我的素材 · 喂给 AI 的那部分，页顶标签互切', covers: ['/material'] },
     ],
@@ -119,16 +119,11 @@ export const NAV: NavGroup[] = [
     collapsed: true,
     pinBottom: true,
     items: [
-      { href: '/settings/keys', label: '接入与密钥', icon: 'cpu' },
-      { href: '/settings', label: '运行设置', icon: 'settings' },
-      { href: '/notifications', label: '消息渠道', icon: 'chat', hint: '推送与机器人 · 推什么、什么时候推' },
-      { href: '/extension', label: '采集插件', icon: 'download', hint: '采集助手 · 装到浏览器里的那个扩展' },
-      { href: '/desktop', label: '下载客户端', icon: 'download', hint: 'Mac / Windows 桌面版 · 功能与网页相同，多的是独立窗口、托盘常驻、开机自启' },
-      { href: '/members', label: '成员与权限', icon: 'users' },
+      { href: '/settings/keys', label: '接入与设置', icon: 'cpu', hint: '模型密钥 / 运行设置 / 消息机器人', covers: ['/settings', '/notifications'] },
+      { href: '/extension', label: '插件与客户端', icon: 'download', hint: '浏览器采集助手 & Mac/Win 桌面客户端', covers: ['/desktop'] },
+      { href: '/settings/account', label: '账号与团队', icon: 'shield', hint: '账号安全 / 成员与权限', covers: ['/members'] },
       { href: '/billing', label: '套餐与计费', icon: 'sparkles', requires: 'payment' },
-      { href: '/settings/account', label: '账号与安全', icon: 'shield' },
-      { href: '/help', label: '使用帮助', icon: 'help' },
-      { href: '/feedback', label: '问题反馈', icon: 'chat' },
+      { href: '/help', label: '帮助与反馈', icon: 'help', hint: '使用帮助 & 问题反馈', covers: ['/feedback'] },
     ],
   },
 ];
@@ -156,10 +151,22 @@ export const TASK_NAV = NAV;
  */
 export function activeHref(nav: NavGroup[], pathname: string): string | null {
   let best: string | null = null;
+  let bestLen = -1;
+  const match = (route: string) =>
+    route === '/' ? pathname === '/' : pathname === route || pathname.startsWith(route + '/');
   for (const g of nav) {
     for (const it of g.items) {
-      const hit = it.href === '/' ? pathname === '/' : pathname === it.href || pathname.startsWith(it.href + '/');
-      if (hit && (best === null || it.href.length > best.length)) best = it.href;
+      if (match(it.href) && it.href.length > bestLen) {
+        best = it.href;
+        bestLen = it.href.length;
+      }
+      for (const cov of it.covers ?? []) {
+        const clean = cov.split('#')[0];
+        if (match(clean) && clean.length > bestLen) {
+          best = it.href;
+          bestLen = clean.length;
+        }
+      }
     }
   }
   return best;
@@ -225,10 +232,16 @@ export const COVERED_PAGE_NAMES: Record<string, string> = {
   '/competitors': '看同行',
   '/library': '我存的资料',
   '/workflows': '智能体',
+  '/toolkit': '爆款工具箱',
   '/images': '配图',
   '/compliance': '查红线',
   '/publish': '发出去',
   '/material': '我的素材',
+  '/settings': '运行设置',
+  '/notifications': '消息渠道',
+  '/desktop': '桌面客户端',
+  '/members': '成员与权限',
+  '/feedback': '问题反馈',
 };
 
 export type HelpRoute = { what: string; href: string };
@@ -295,7 +308,14 @@ export const NEXT_STEPS: Record<string, { href: string; why: string }[]> = {
     { href: '/data', why: '看这个平台今天吃什么（看效果页的「平台怎么想」标签）' },
   ],
   '/library': [{ href: '/topics', why: '存下来的资料拿去挑今天写什么' }],
-  '/topics': [{ href: '/studio', why: '选定了就去起稿' }],
+  '/topics': [
+    { href: '/toolkit', why: '先跑 6 大爆款标题钩子或拆解对标爆款' },
+    { href: '/studio', why: '选定了就去起稿' },
+  ],
+  '/toolkit': [
+    { href: '/studio', why: '带着选好的爆款标题与黄金开头去写正文' },
+    { href: '/publish', why: '直接一键分发到多平台' },
+  ],
   // 人设是所有推荐的地基——建完/改完人设，下一步就是让推荐按新人设跑一轮
   '/persona': [{ href: '/topics', why: '人设变了，推荐会跟着变——去看今天该写哪条' }],
   '/studio': [

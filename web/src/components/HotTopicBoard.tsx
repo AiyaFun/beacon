@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useRefreshVersion } from '@/lib/compat/next-navigation';
+import { Overlay, DrawerCard } from '@/components/Overlay';
 
 type TopicItem = {
   id: string;
@@ -39,13 +40,36 @@ const PLATFORM_CHIPS = [
 const SOURCE_LABELS: Record<string, string> = {
   hot_cluster: '多榜共振',
   hotlist: '全网热榜',
+  hot: '全网热榜',
   competitor: '对标爆款',
   evergreen: '常青高转化',
   inspiration: '灵感箱命中',
   reader_question: '评论区追问',
+  comment: '评论区追问',
+  'rival-comment': '同行评论痛点',
   calendar: '节点窗口',
   blue_sea: '蓝海抢跑',
+  gap: '跨平台抢跑',
+  recycle: '旧文回温',
+  crossplat: '跨平台搬运',
+  advisor: '智囊团建议',
+  manual: '手动录入',
 };
+
+function parseClusterSources(raw: any): string[] {
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    if (t.startsWith('[')) {
+      try {
+        const arr = JSON.parse(t);
+        if (Array.isArray(arr)) return arr.map(String).filter(Boolean);
+      } catch {}
+    }
+    return t ? t.split(/[,，·\s]+/).filter(Boolean) : [];
+  }
+  return [];
+}
 
 function formatNowBadge(isEn: boolean) {
   const d = new Date();
@@ -173,7 +197,7 @@ export function HotTopicBoard({
           angle: c.summary ? `结合自身视角拆解：${c.summary.slice(0, 48)}` : '结合你的赛道给出实测/避坑结论',
           totalScore: Math.max(62, Math.min(98, Number(c.heat || 86 - idx * 2))),
           sourceType: 'hot_cluster',
-          evidence: Array.isArray(c.sources) ? c.sources.join(' · ') : String(c.sources || ''),
+          evidence: parseClusterSources(c.sources).join(' · '),
           windowHint: c.lifecycle === 'rising' ? '还在涨' : c.lifecycle === 'peak' ? '峰值窗口' : '已稳住',
           blueSea: c.lifecycle === 'rising',
           state: 'recommended',
@@ -195,11 +219,13 @@ export function HotTopicBoard({
       if (Array.isArray(card.platforms)) tags.push(...card.platforms.slice(0, 2));
       setPersonaTags(Array.from(new Set(tags)).slice(0, 4));
 
-      const compList = Array.isArray(compRes?.items)
-        ? compRes.items
-        : Array.isArray(compRes?.competitors)
-          ? compRes.competitors
-          : [];
+      const compList = Array.isArray(compRes?.accounts)
+        ? compRes.accounts
+        : Array.isArray(compRes?.items)
+          ? compRes.items
+          : Array.isArray(compRes?.competitors)
+            ? compRes.competitors
+            : [];
       setRivals(
         compList
           .slice(0, 4)
@@ -211,7 +237,7 @@ export function HotTopicBoard({
       if (Array.isArray(hotRes?.clusters)) {
         counts.totalClusters = hotRes.clusters.length;
         for (const c of hotRes.clusters) {
-          const srcs = Array.isArray(c.sources) ? c.sources : [];
+          const srcs = parseClusterSources(c.sources);
           for (const s of srcs) {
             const k = String(s).toLowerCase();
             if (k.includes('youtube')) counts.youtube = (counts.youtube || 0) + 1;
@@ -257,7 +283,7 @@ export function HotTopicBoard({
     setGenerating(true);
     setToast(null);
     try {
-      const res = await api.post('/api/app/topics/generate', {});
+      const res = await api.post('/api/app/topics/generate', { mix });
       if (res && res.ok !== false) {
         setToast({ ok: true, text: isEn ? 'Fresh topics generated!' : '已为你刷新并生成最新爆款选题！' });
         await loadBoard();
@@ -269,7 +295,7 @@ export function HotTopicBoard({
     }
   }
 
-  async function streamDraftContent(draftId: string, topicId?: string) {
+  async function streamDraftContent(draftId: string, topicId?: string, angle?: string) {
     setDrawerStreaming(true);
     setDrawerError('');
     setDrawerText('');
@@ -278,7 +304,11 @@ export function HotTopicBoard({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ draftId, topicId: topicId && !topicId.startsWith('hot_') ? topicId : undefined }),
+        body: JSON.stringify({
+          draftId,
+          topicId: topicId && !topicId.startsWith('hot_') ? topicId : undefined,
+          angle: angle || undefined,
+        }),
       });
       if (!res.ok || !res.body) {
         const errJson = await res.json().catch(() => null);
@@ -338,15 +368,23 @@ export function HotTopicBoard({
         studio: 'wechat',
       } as const;
 
+      const pickedAngle = buildAngles(activeTopic, isEn)[selectedAngleIdx]?.text || activeTopic.angle || '';
+
       let draftId: string | null = null;
       if (!isVirtualHot) {
-        const r = await api.post('/api/app/topics/accept', { id: activeTopic.id, topicId: activeTopic.id });
+        const r = await api.post('/api/app/topics/accept', {
+          id: activeTopic.id,
+          topicId: activeTopic.id,
+          platform: platformMap[format],
+          createDraft: true,
+        });
         if (r && r.ok !== false && r.draftId) {
           draftId = r.draftId;
         }
       }
       if (!draftId) {
-        const created = await api.post('/api/app/studio/create', {
+        const created = await api.post('/api/app/studio/create-draft', {
+          mode: 'blank',
           title: activeTopic.title,
           platform: platformMap[format],
         });
@@ -367,7 +405,7 @@ export function HotTopicBoard({
       setDrawerOpen(true);
       setCopied(false);
       if (draftId) {
-        await streamDraftContent(draftId, activeTopic.id);
+        await streamDraftContent(draftId, activeTopic.id, pickedAngle);
       } else {
         setDrawerError('草稿创建失败，请检查登录状态或进入写作台重试');
       }
@@ -410,22 +448,20 @@ export function HotTopicBoard({
 
   return (
     <div className="htb-root">
-      {/* 顶行：标题 + 版本时间 + 数据源在线状态 + 模式切换 */}
+      {/* 顶行：标题 + 版本时间 + 平台接入摘要 + 模式切换 */}
       <div className="htb-topbar">
         <div className="htb-title-group">
           <h1 className="htb-title">{isEn ? 'Today’s Viral Topics' : '今日爆款选题'}</h1>
           <span className="htb-time-pill">{formatNowBadge(isEn)}</span>
-          <div className="htb-status-dots">
-            {platformCards.map((p) => (
-              <span key={p.key} className={`htb-dot-pill${p.connected ? ' is-on' : ''}`}>
-                <i className="htb-dot" />
-                {p.label} {p.connected ? (p.free ? '免费' : '已接') : '未接'}
-              </span>
-            ))}
-          </div>
+          <span className="htb-dot-pill is-on">
+            <i className="htb-dot" />
+            {isEn
+              ? `${platformCards.filter((p) => p.connected).length}/${platformCards.length} platforms live`
+              : `已接入 ${platformCards.filter((p) => p.connected).length}/${platformCards.length} 平台信号`}
+          </span>
         </div>
         {onSwitchClassic && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={onSwitchClassic}>
+          <button type="button" className="btn btn-sm" onClick={onSwitchClassic}>
             {isEn ? 'Classic Workspace' : '切回完整工作台'}
           </button>
         )}
@@ -735,78 +771,88 @@ export function HotTopicBoard({
         </aside>
       </div>
 
-      {/* 同屏一键成稿抽屉 */}
+      {/* 同屏一键成稿抽屉：统一走 Overlay + DrawerCard */}
       {drawerOpen && activeTopic && (
-        <div className="htb-drawer-backdrop" onClick={() => !drawerStreaming && setDrawerOpen(false)}>
-          <div className="htb-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="htb-drawer-head">
-              <div>
-                <span className="htb-mini-pill is-brand" style={{ marginRight: 8 }}>
+        <Overlay
+          variant="drawer"
+          label={activeTopic.title}
+          onClose={() => !drawerStreaming && setDrawerOpen(false)}
+          closable={!drawerStreaming}
+        >
+          <DrawerCard
+            title={
+              <>
+                <span className="badge badge-brand">
                   {drawerFormat === 'short' ? '短帖初稿' : drawerFormat === 'long' ? '长文初稿' : '视频脚本'}
                 </span>
-                <strong style={{ fontSize: 15 }}>{activeTopic.title}</strong>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => setDrawerOpen(false)}
-              >
-                关闭
-              </button>
-            </div>
-
+                <span>{activeTopic.title}</span>
+              </>
+            }
+            onClose={!drawerStreaming ? () => setDrawerOpen(false) : undefined}
+            closeDisabled={drawerStreaming}
+            closeLabel="关闭"
+            bodyStyle={{ display: 'flex', flexDirection: 'column' }}
+            footerBetween
+            footer={
+              <>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={!drawerText}
+                    onClick={handleCopyDraft}
+                  >
+                    {copied ? '已复制 ✓' : '一键复制全文'}
+                  </button>
+                  {drawerDraftId && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={drawerStreaming}
+                      onClick={() => streamDraftContent(drawerDraftId, activeTopic.id, angleList[selectedAngleIdx]?.text)}
+                    >
+                      {drawerStreaming ? '生成中…' : '重新生成一版'}
+                    </button>
+                  )}
+                </div>
+                {drawerDraftId && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-brand-soft"
+                    disabled={drawerStreaming}
+                    onClick={async () => {
+                      if (drawerText.trim()) {
+                        await api.post('/api/app/studio/human-version', { draftId: drawerDraftId, content: drawerText }).catch(() => null);
+                      }
+                      setDrawerOpen(false);
+                      router.push(`/studio?draft=${encodeURIComponent(drawerDraftId)}`);
+                    }}
+                  >
+                    进写作台精修 / 配封面 →
+                  </button>
+                )}
+              </>
+            }
+          >
             {drawerError && (
-              <div className="htb-toast is-err" style={{ marginBottom: 10 }}>
-                <span>{drawerError}</span>
-              </div>
+              <div className="banner error">{drawerError}</div>
             )}
 
-            <div className="htb-drawer-body">
-              {drawerStreaming && !drawerText ? (
-                <div className="htb-empty-box" style={{ borderStyle: 'solid' }}>
-                  正在按你的定位与选定角度实时流式生成初稿…
-                </div>
-              ) : (
-                <textarea
-                  className="htb-drawer-editor"
-                  value={drawerText}
-                  onChange={(e) => setDrawerText(e.target.value)}
-                  placeholder="初稿内容将在此实时生成，也可直接修改后复制发布…"
-                />
-              )}
-            </div>
-
-            <div className="htb-drawer-foot">
-              <button
-                type="button"
-                className="htb-act-btn is-primary"
-                disabled={!drawerText}
-                onClick={handleCopyDraft}
-              >
-                {copied ? '已复制 ✓' : '一键复制全文'}
-              </button>
-              {drawerDraftId && (
-                <button
-                  type="button"
-                  className="htb-act-btn"
-                  disabled={drawerStreaming}
-                  onClick={() => streamDraftContent(drawerDraftId, activeTopic.id)}
-                >
-                  {drawerStreaming ? '生成中…' : '重新生成一版'}
-                </button>
-              )}
-              {drawerDraftId && (
-                <Link
-                  href={`/studio?draft=${encodeURIComponent(drawerDraftId)}`}
-                  className="htb-act-btn"
-                  style={{ marginLeft: 'auto' }}
-                >
-                  进写作台精修 / 配封面 →
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
+            {drawerStreaming && !drawerText ? (
+              <div className="empty" style={{ borderStyle: 'solid' }}>
+                正在按你的定位与选定角度实时流式生成初稿…
+              </div>
+            ) : (
+              <textarea
+                className="htb-drawer-editor"
+                style={{ flex: 1, minHeight: 320 }}
+                value={drawerText}
+                onChange={(e) => setDrawerText(e.target.value)}
+                placeholder="初稿内容将在此实时生成，也可直接修改后复制发布…"
+              />
+            )}
+          </DrawerCard>
+        </Overlay>
       )}
     </div>
   );

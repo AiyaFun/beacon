@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actRestoreDraftVersion } from './actions';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { diffSentences, diffStats } from '@/lib/studio/diff';
 import { useI18n } from '@/lib/i18n';
 
@@ -74,18 +74,44 @@ export function VersionCompare({ versions, draftId }: { versions: CompareVersion
 
       {open && (
         <Overlay label={lang === 'en' ? 'Version Compare' : '版本对比'} onClose={() => setOpen(false)}>
-          <div
-            className="card"
-            style={{ padding: 20, width: 860, maxWidth: '94vw', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}
+          <DialogCard
+            size="xl"
+            title={lang === 'en' ? 'Version Comparison' : '版本对比'}
+            subtitle={lang === 'en' ? 'Inspect sentence-by-sentence changes between versions' : '逐句看两版之间改了什么'}
+            onClose={() => setOpen(false)}
+            closeLabel={lang === 'en' ? 'Close' : '关闭'}
+            footerBetween={Boolean(draftId && a && a.seq !== versions[versions.length - 1]?.seq)}
+            footer={
+              <>
+                {draftId && a && a.seq !== versions[versions.length - 1]?.seq ? (
+                  <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={pending}
+                      onClick={() => {
+                        setErr('');
+                        start(async () => {
+                          const r = (await goApp('studio/restore-version', { draftId, seq: a.seq })) ?? (await actRestoreDraftVersion(draftId, a.seq));
+                          if (!r.ok) { setErr(r.error ?? (lang === 'en' ? 'Rollback failed' : '没能回滚')); return; }
+                          setOpen(false);
+                          router.refresh();
+                        });
+                      }}
+                    >
+                      {pending ? (lang === 'en' ? 'Restoring…' : '回滚中…') : (lang === 'en' ? `Revert to left version (v${a.seq})` : `回到左边这一版（v${a.seq}）`)}
+                    </button>
+                    <span className="small muted">{lang === 'en' ? 'Saved as a new version; history will not be deleted.' : '会存成新版本，历史不会被删掉。'}</span>
+                    {err && <span className="small" style={{ color: 'var(--red)' }}>{err}</span>}
+                  </div>
+                ) : null}
+                <button type="button" className="btn btn-sm" onClick={() => setOpen(false)}>
+                  {lang === 'en' ? 'Close' : '关闭'}
+                </button>
+              </>
+            }
           >
-            <div className="row-between wrap" style={{ gap: 10, marginBottom: 12 }}>
-              <b>{lang === 'en' ? 'Version Comparison' : '版本对比'}</b>
-              <button className="btn btn-sm btn-ghost" onClick={() => setOpen(false)}>
-                {lang === 'en' ? 'Close' : '关闭'}
-              </button>
-            </div>
-
-            <div className="row wrap" style={{ gap: 8, alignItems: 'center', marginBottom: 12 }}>
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <select className="select" style={{ maxWidth: 260 }} value={left} onChange={(e) => setLeft(Number(e.target.value))}>
                 {versions.map((v) => (
                   <option key={v.seq} value={v.seq}>{lang === 'en' ? 'Old: ' : '旧：'}{label(v)}</option>
@@ -105,7 +131,7 @@ export function VersionCompare({ versions, draftId }: { versions: CompareVersion
               </div>
             ) : (
               <>
-                <div className="row wrap" style={{ gap: 8, alignItems: 'center', marginBottom: 10 }}>
+                <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
                   <span className="badge badge-green">+{stats.added} {lang === 'en' ? 'chars' : '字'}</span>
                   <span className="badge badge-red">−{stats.removed} {lang === 'en' ? 'chars' : '字'}</span>
                   <span className="badge badge-gray">{lang === 'en' ? `Retained ${stats.kept} chars` : `保留 ${stats.kept} 字`}</span>
@@ -121,11 +147,12 @@ export function VersionCompare({ versions, draftId }: { versions: CompareVersion
                   className="diff-body small"
                   style={{
                     flex: 1,
-                    minHeight: 0,
+                    minHeight: 180,
                     overflowY: 'auto',
                     background: 'var(--surface-2)',
                     padding: '14px 16px',
                     borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--border)',
                   }}
                 >
                   {ops.length === 0 ? (
@@ -143,39 +170,14 @@ export function VersionCompare({ versions, draftId }: { versions: CompareVersion
                   )}
                 </div>
 
-                <div className="small muted" style={{ marginTop: 10, lineHeight: 1.6 }}>
+                <div className="small muted" style={{ lineHeight: 1.6 }}>
                   {lang === 'en'
                     ? 'Green indicates text added in newer version, red strikethrough indicates removed from older version, remaining text is identical. Compared sentence-by-sentence.'
                     : '绿色是新版加的，红色删除线是旧版被去掉的，其余是两版都有的原话。按句比对。'}
                 </div>
-
-                {/* 【看出旧那版更好之后】此前只能自己把正文复制粘贴回去。
-                    回滚**存成新版本而不是删掉后面的**——历史本身是审计证据，
-                    「谁在什么时候回滚过」同样要查得到（与人设版本同一个口径）。 */}
-                {draftId && a && a.seq !== versions[versions.length - 1]?.seq && (
-                  <div className="row wrap" style={{ gap: 8, marginTop: 12, alignItems: 'center' }}>
-                    <button
-                      className="btn btn-sm"
-                      disabled={pending}
-                      onClick={() => {
-                        setErr('');
-                        start(async () => {
-                          const r = (await goApp('studio/restore-version', { draftId, seq: a.seq })) ?? (await actRestoreDraftVersion(draftId, a.seq));
-                          if (!r.ok) { setErr(r.error ?? (lang === 'en' ? 'Rollback failed' : '没能回滚')); return; }
-                          setOpen(false);
-                          router.refresh();
-                        });
-                      }}
-                    >
-                      {pending ? (lang === 'en' ? 'Restoring…' : '回滚中…') : (lang === 'en' ? `Revert to left version (v${a.seq})` : `回到左边这一版（v${a.seq}）`)}
-                    </button>
-                    <span className="small muted">{lang === 'en' ? 'Saved as a new version; history will not be deleted.' : '会存成新版本，历史不会被删掉。'}</span>
-                    {err && <span className="small" style={{ color: 'var(--red)' }}>{err}</span>}
-                  </div>
-                )}
               </>
             )}
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

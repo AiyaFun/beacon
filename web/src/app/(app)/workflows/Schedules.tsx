@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actCreateSchedule, actToggleSchedule, actDeleteSchedule, actSetScheduleModel } from './schedule-actions';
 import { scheduleWhen, DOW, DOW_EN } from '@/lib/workflow/schedule-format';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { useContextMenu, RowMoreButton, type ContextMenuItem } from '@/components/ContextMenu';
 import { useI18n } from '@/lib/i18n/context';
 
@@ -213,69 +213,80 @@ export function Schedules({
           「顶部已经有任务新建了，下面就直接不要了」）。上限满时保存动作由服务端闸拦。 */}
 
       {dialogOpen && !readOnly && agents.length > 0 && (
-        <Overlay label={isEn ? 'New Scheduled Task' : '新建定时任务'} onClose={() => setDialogOpen(false)}>
-        <div className="dialog-card" style={{ display: 'grid', gap: 12 }}>
-          <div className="row-between">
-            <b style={{ fontSize: 16 }}>{isEn ? 'New Scheduled Task' : '新建定时任务'}</b>
-            <button className="btn btn-sm btn-ghost" onClick={() => setDialogOpen(false)}>✕</button>
-          </div>
-          {/* 豆包式竖排：每行一个字段，宽度占满弹窗（这里的 .input 100% 宽正合适） */}
-          <label className="small muted">{isEn ? 'Target Agent' : '哪个智能体'}
-            <select className="input" value={form.templateId} onChange={(e) => setForm({ ...form, templateId: e.target.value })} style={{ marginTop: 4 }} aria-label={isEn ? 'Select agent' : '选智能体'}>
-              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
-          {models.length > 0 && (
-            <label className="small muted">{isEn ? 'Model channel' : '用哪个模型'}
-              <select className="input" value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value })} style={{ marginTop: 4 }} aria-label={isEn ? 'Model channel' : '模型渠道'}>
-                {models.map((m) => <option key={m.id} value={m.id === 'auto' ? '' : m.id}>{m.label}</option>)}
+        <Overlay label={isEn ? 'New Scheduled Task' : '新建定时任务'} onClose={() => setDialogOpen(false)} closable={!pending}>
+          <DialogCard
+            size="md"
+            title={isEn ? 'New Scheduled Task' : '新建定时任务'}
+            subtitle={
+              isEn
+                ? `Beijing Time (UTC+8) · Max ${maxRunsPerDay} runs/day · Auto-paused after ${autoPauseFails} consecutive failures`
+                : `时刻按北京时间 · 每天最多跑 ${maxRunsPerDay} 次 · 连续失败 ${autoPauseFails} 次自动停用`
+            }
+            onClose={() => setDialogOpen(false)}
+            closeDisabled={pending}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => setDialogOpen(false)} disabled={pending}>
+                  {isEn ? 'Cancel' : '取消'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={pending || full || !form.templateId}
+                  onClick={() => run(async () => { const r = (await goApp('workflows/schedules/create', { templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null })) ?? (await actCreateSchedule({ templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null })); if (r?.ok !== false) setDialogOpen(false); return r; })}
+                >
+                  {isEn ? 'Save' : '保存'}
+                </button>
+              </>
+            }
+          >
+            <div>
+              <label className="field-label">{isEn ? 'Target Agent' : '哪个智能体'}</label>
+              <select className="select" value={form.templateId} onChange={(e) => setForm({ ...form, templateId: e.target.value })} aria-label={isEn ? 'Select agent' : '选智能体'}>
+                {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
-            </label>
-          )}
-          <div className="row" style={{ gap: 10 }}>
-            <label className="small muted" style={{ flex: 1 }}>{isEn ? 'Hour' : '几点'}
-              <select className="input" value={form.hour} onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })} style={{ marginTop: 4 }} aria-label={isEn ? 'Hour' : '小时'}>
-                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}{isEn ? ':00' : ' 点'}</option>)}
-              </select>
-            </label>
-            <label className="small muted" style={{ flex: 1 }}>{isEn ? 'Minute' : '几分（整十）'}
-              <select className="input" value={form.minute} onChange={(e) => setForm({ ...form, minute: Number(e.target.value) })} style={{ marginTop: 4 }} aria-label={isEn ? 'Minute' : '分钟'}>
-                {[0, 10, 20, 30, 40, 50].map((m) => <option key={m} value={m}>{String(m).padStart(2, '0')}{isEn ? ' min' : ' 分'}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="small muted">{isEn ? 'Repeat' : '重复'}
-            <div className="row" style={{ gap: 8, marginTop: 4 }}>
-              {(isEn ? DOW_EN : DOW).map((d, i) => (
-                <label key={i} className="small" style={{ cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={form.weekdays.includes(i)}
-                    onChange={() => setForm({ ...form, weekdays: form.weekdays.includes(i) ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i].sort() })}
-                  />
-                  {d}
-                </label>
-              ))}
-              <span className="small muted">{isEn ? '(None checked = Daily)' : '（都不勾 = 每天）'}</span>
             </div>
-          </div>
-          <div className="small muted">
-            {isEn
-              ? `Beijing Time (UTC+8) · Max ${maxRunsPerDay} runs/day · Auto-paused after ${autoPauseFails} consecutive failures`
-              : `时刻按北京时间 · 每天最多跑 ${maxRunsPerDay} 次 · 连续失败 ${autoPauseFails} 次自动停用`}
-          </div>
-          {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
-          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-            <button className="btn btn-sm" onClick={() => setDialogOpen(false)}>{isEn ? 'Cancel' : '取消'}</button>
-            <button
-              className="btn btn-sm btn-primary"
-              disabled={pending || full || !form.templateId}
-              onClick={() => run(async () => { const r = (await goApp('workflows/schedules/create', { templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null })) ?? (await actCreateSchedule({ templateId: form.templateId, atHour: form.hour, atMinute: form.minute, weekdays: form.weekdays, providerId: form.providerId || null })); if (r?.ok !== false) setDialogOpen(false); return r; })}
-            >
-              {isEn ? 'Save' : '保存'}
-            </button>
-          </div>
-        </div>
+            {models.length > 0 && (
+              <div>
+                <label className="field-label">{isEn ? 'Model channel' : '用哪个模型'}</label>
+                <select className="select" value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value })} aria-label={isEn ? 'Model channel' : '模型渠道'}>
+                  {models.map((m) => <option key={m.id} value={m.id === 'auto' ? '' : m.id}>{m.label}</option>)}
+                </select>
+              </div>
+            )}
+            <div className="row" style={{ gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <label className="field-label">{isEn ? 'Hour' : '几点'}</label>
+                <select className="select" value={form.hour} onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })} aria-label={isEn ? 'Hour' : '小时'}>
+                  {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}{isEn ? ':00' : ' 点'}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label className="field-label">{isEn ? 'Minute' : '几分（整十）'}</label>
+                <select className="select" value={form.minute} onChange={(e) => setForm({ ...form, minute: Number(e.target.value) })} aria-label={isEn ? 'Minute' : '分钟'}>
+                  {[0, 10, 20, 30, 40, 50].map((m) => <option key={m} value={m}>{String(m).padStart(2, '0')}{isEn ? ' min' : ' 分'}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <div className="field-label">{isEn ? 'Repeat' : '重复'}</div>
+              <div className="row wrap" style={{ gap: 10 }}>
+                {(isEn ? DOW_EN : DOW).map((d, i) => (
+                  <label key={i} className="row small" style={{ gap: 5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={form.weekdays.includes(i)}
+                      onChange={() => setForm({ ...form, weekdays: form.weekdays.includes(i) ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i].sort() })}
+                    />
+                    {d}
+                  </label>
+                ))}
+                <span className="small muted">{isEn ? '(None checked = Daily)' : '（都不勾 = 每天）'}</span>
+              </div>
+            </div>
+            {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
+          </DialogCard>
         </Overlay>
       )}
 

@@ -77,9 +77,14 @@ export function ComplianceView() {
   const canResolve = Boolean(data?.canResolve ?? (session?.role === 'owner' || session?.role === 'admin'));
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={dict.tabs.makeTitle}
+        hint={
+          isEn
+            ? 'Pre-publish compliance check against legal redlines, platform rules, and custom blocklists'
+            : '发布前一键扫描法律红线、平台规范、行业敏感词与团队自定义词库'
+        }
         tabs={<MakeTabs active="check" inline />}
       />
 
@@ -102,7 +107,7 @@ export function ComplianceView() {
       <Checker drafts={drafts} canCheck={canCheck} />
 
       {/* AIGC 标识义务提醒 */}
-      <div className="alert-gradient-brand" style={{ padding: '14px 18px', marginBottom: 16 }}>
+      <div className="alert-gradient-brand" style={{ padding: '14px 18px' }}>
         <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
           <div className="icon-box-brand">
             <Icon.shield size={18} />
@@ -121,7 +126,7 @@ export function ComplianceView() {
       </div>
 
       {/* 词库总览、自定义词库、误报反馈、合规说明 */}
-      <div className="fold-row" style={{ marginBottom: 20 }}>
+      <div className="fold-row">
         <Fold
           title={isEn ? '4-Tier Lexicon' : '四级词库总览'}
           sub={isEn ? 'Tiers and coverage rules' : '共几级、各拦什么'}
@@ -252,7 +257,7 @@ export function ComplianceView() {
           </div>
         </Fold>
       </div>
-    </>
+    </div>
   );
 }
 

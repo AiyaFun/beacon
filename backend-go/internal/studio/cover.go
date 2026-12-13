@@ -92,6 +92,34 @@ var CoverFonts = []struct{ Key, Prompt string }{
 	{"calligraphy", "标题用毛笔书法体，笔锋有力、墨迹感，但字形必须清晰可辨"},
 }
 
+// CoverStyles 内置 16 档封面风格表（对位 lib/cover/styles.ts）。
+var CoverStyles = map[string][2]string{
+	"editorial":   {"杂志编辑风", "高端时尚杂志封面构图，留白克制、版式精致、光影自然柔和、高级灰与暖白底色"},
+	"bold-typo":   {"大字冲击风", "超大号醒目粗体字占视觉重心，高对比撞色背景，强信息抓取力"},
+	"swiss-grid":  {"瑞士网格风", "极简现代主义网格排版，几何色块分割，秩序感与专业感极强"},
+	"warm-film":   {"暖调胶片风", "柯达暖色调胶片质感，轻微颗粒、生活感实拍氛围，亲切真实"},
+	"tech-neon":   {"科技霓虹风", "深色科技基底配冷蓝/电光紫微光线条，硬核数码与 AI 效率感"},
+	"hand-drawn":  {"手绘插画风", "温暖细腻的手绘线条与水彩笔触，亲和力强，适合干货分享"},
+	"paper-cut":   {"立体剪纸风", "多层彩色卡纸微立体投影，手工质感、层次分明"},
+	"watercolor":  {"水彩晕染风", "清透水彩渐变与柔光晕染，轻盈治愈，适合情绪与生活方式内容"},
+	"anime-cel":   {"二次元赛璐璐", "明快清晰的日系赛璐璐平涂上色，高饱和活力感"},
+	"3d-clay":     {"3D 黏土风", "圆润可爱的 3D 软陶黏土材质，柔和漫反射光，高辨识度"},
+	"isometric":   {"等距微缩风", "2.5D 等距轴测微缩场景，清晰展示工作流或工具架构"},
+	"flat-vector": {"扁平矢量风", "干净利落的现代扁平矢量插画，色块明快、信息聚焦"},
+	"collage":     {"复古拼贴风", "杂志剪报与贴纸感波普拼贴，有趣、有网感、视觉抓人"},
+	"brutalist":   {"粗野主义风", "高对比黑黄/黑白粗边框与复古终端元素，鲜明态度与反差感"},
+	"luxury-gold": {"黑金质感风", "深邃哑光黑底配香槟金细线与微光泽，稳重高端商业感"},
+	"chalkboard":  {"黑板手写风", "深绿/深灰黑板肌理配粉笔简笔画与重点圈画，教学拆解感强"},
+}
+
+// CoverStyleFor 根据 styleKey 返回内置风格名与画面描述；未命中给通用高级杂志风兜底。
+func CoverStyleFor(key string) (string, string) {
+	if v, ok := CoverStyles[strings.TrimSpace(key)]; ok {
+		return v[0], v[1]
+	}
+	return "现代编辑风", "干净高级的现代新媒体封面，主视觉突出、留白舒适、色彩协调"
+}
+
 // CoverFontPrompt 对位 coverFont：查不到回 auto（空）。
 func CoverFontPrompt(key string) string {
 	for _, f := range CoverFonts {

@@ -70,36 +70,32 @@ export function NotificationBell({ count, items }: { count: number; items: Notif
   return (
     <div className="notif-wrap" style={{ position: 'relative' }}>
       <button
-        className="btn btn-sm btn-ghost"
+        type="button"
+        className="topbar-icon-btn"
         onClick={() => setOpen((v) => !v)}
         title={lang === 'en' ? 'Notifications' : '通知'}
         aria-label={lang === 'en' ? `Notifications${count > 0 ? ` (${count} unread)` : ''}` : `通知${count > 0 ? `（${count} 条未读）` : ''}`}
         aria-expanded={open}
-        style={{ position: 'relative', padding: '4px 8px' }}
+        style={{ position: 'relative' }}
       >
         🔔
         {count > 0 && (
-          <span
-            style={{
-              position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, padding: '0 4px',
-              borderRadius: 8, background: 'var(--red)', color: '#fff', fontSize: 10, lineHeight: '16px', fontWeight: 700,
-            }}
-          >
+          <span className="notif-badge-dot">
             {count > 99 ? '99+' : count}
           </span>
         )}
       </button>
       {open && (
         <>
-          <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+          <div className="popover-scrim" onClick={() => setOpen(false)} />
           <div
-            className="card"
-            style={{ position: 'absolute', right: 0, top: 36, width: 'min(320px, calc(100vw - 32px))', maxHeight: 420, overflowY: 'auto', zIndex: 50, padding: 8 }}
+            className="popover-menu"
+            style={{ right: 0, top: 38, width: 'min(336px, calc(100vw - 32px))', maxHeight: 420, overflowY: 'auto' }}
           >
-            <div className="row-between" style={{ padding: '4px 6px 8px' }}>
-              <b className="small">{lang === 'en' ? 'Notifications' : '通知'}</b>
+            <div className="popover-header">
+              <span>{lang === 'en' ? 'Notifications' : '通知'}</span>
               {count > 0 && (
-                <button className="btn btn-sm btn-ghost" onClick={markAll}>
+                <button type="button" className="btn btn-xs btn-ghost" onClick={markAll}>
                   {lang === 'en' ? 'Mark All as Read' : '全部已读'}
                 </button>
               )}

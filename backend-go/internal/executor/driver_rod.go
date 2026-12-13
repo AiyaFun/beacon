@@ -83,7 +83,7 @@ func tryFill(page *rod.Page, selectors []string, value string) bool {
 		return false
 	}
 	for _, sel := range selectors {
-		el, err := page.Element(sel)
+		el, err := page.Timeout(2 * time.Second).Element(sel)
 		if err != nil || el == nil {
 			continue
 		}

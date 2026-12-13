@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { AIGC_LABEL } from '@/lib/compliance/aigc';
 import { parsePublishUrl } from '@/lib/publish/parse-url';
 import { platformName } from '@/lib/constants';
@@ -72,32 +72,53 @@ export function PublishForm({ draftId }: { draftId: string }) {
 
   return (
     <Overlay label={formTitle} onClose={() => setOpen(false)} closable={!pending}>
-      <div className="card" style={{ width: 420, maxWidth: '92vw', padding: 24 }}>
-        <h3 style={{ margin: '0 0 16px' }}>{formTitle}</h3>
+      <DialogCard
+        size="sm"
+        title={formTitle}
+        subtitle={lang === 'en' ? 'Link published post URL to automatically track 7-day analytics' : '关联已发布作品链接，系统将自动追踪回流表现数据'}
+        onClose={() => setOpen(false)}
+        closeDisabled={pending}
+        closeLabel={lang === 'en' ? 'Close' : '关闭'}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setOpen(false)} disabled={pending}>
+              {lang === 'en' ? 'Cancel' : '取消'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={submit}
+              disabled={pending || !aigcConfirmed}
+            >
+              {pending ? (lang === 'en' ? 'Logging…' : '登记中…') : (lang === 'en' ? 'Confirm Log' : '确认登记')}
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="field-label">
+            {lang === 'en' ? 'Post URL (Optional)' : '发布链接（可选）'}
+          </label>
+          <input
+            className="input"
+            placeholder={lang === 'en' ? 'Paste published post link for automatic data tracking' : '粘贴发布后的作品链接，用于自动回流数据'}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          {url.trim() && parseResult && (
+            <div className="small" style={{ marginTop: 6 }}>
+              {parseResult.ok ? (
+                <span style={{ color: 'var(--green)' }}>
+                  {lang === 'en' ? `Identified as ${platformName(parseResult.platform)} post, analytics will be tracked automatically` : `识别为 ${platformName(parseResult.platform)} 作品，可自动回流数据`}
+                </span>
+              ) : (
+                <span style={{ color: 'var(--amber)' }}>{parseResult.message}</span>
+              )}
+            </div>
+          )}
+        </div>
 
-        <label className="small" style={{ display: 'block', marginBottom: 4 }}>
-          {lang === 'en' ? 'Post URL (Optional)' : '发布链接（可选）'}
-        </label>
-        <input
-          className="input"
-          placeholder={lang === 'en' ? 'Paste published post link for automatic data tracking' : '粘贴发布后的作品链接，用于自动回流数据'}
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          style={{ width: '100%', marginBottom: url.trim() ? 4 : 16 }}
-        />
-        {url.trim() && parseResult && (
-          <div className="small" style={{ marginTop: 4, marginBottom: 8 }}>
-            {parseResult.ok ? (
-              <span style={{ color: 'var(--green)' }}>
-                {lang === 'en' ? `Identified as ${platformName(parseResult.platform)} post, analytics will be tracked automatically` : `识别为 ${platformName(parseResult.platform)} 作品，可自动回流数据`}
-              </span>
-            ) : (
-              <span style={{ color: 'var(--amber)' }}>{parseResult.message}</span>
-            )}
-          </div>
-        )}
-
-        <label className="small" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+        <label className="small" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', lineHeight: 1.6 }}>
           <input
             type="checkbox"
             checked={aigcConfirmed}
@@ -111,21 +132,8 @@ export function PublishForm({ draftId }: { draftId: string }) {
           </span>
         </label>
 
-        {msg && <div className="small" style={{ marginTop: 12, color: 'var(--danger)' }}>{msg}</div>}
-
-        <div className="row" style={{ gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
-          <button className="btn" onClick={() => setOpen(false)} disabled={pending}>
-            {lang === 'en' ? 'Cancel' : '取消'}
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={submit}
-            disabled={pending || !aigcConfirmed}
-          >
-            {pending ? (lang === 'en' ? 'Logging…' : '登记中…') : (lang === 'en' ? 'Confirm Log' : '确认登记')}
-          </button>
-        </div>
-      </div>
+        {msg && <div className="small" style={{ color: 'var(--red)' }}>{msg}</div>}
+      </DialogCard>
     </Overlay>
   );
 }

@@ -82,10 +82,10 @@ export function CompetitorsView() {
   }));
 
   return (
-    <>
+    <div className="page-shell">
       {droppedFilter && (
-        <div className="card" style={{ padding: '10px 14px', marginBottom: 12, borderColor: 'var(--amber)' }}>
-          <span className="small">
+        <div className="banner warn">
+          <span>
             {isEn
               ? `No accounts are being monitored on ${platformName(droppedFilter, lang)} any more — showing all platforms instead.`
               : `「${platformName(droppedFilter, lang)}」上已经没有在监控的账号了，已自动退回「全部平台」。`}
@@ -97,7 +97,7 @@ export function CompetitorsView() {
         accounts={accounts}
         workspaceId={session?.workspaceId || ''}
         sourceStatus={sourceStatus}
-        readerVoices={[]}
+        readerVoices={Array.isArray(data?.readerVoices) ? data.readerVoices : []}
         initialPlatform={platformFilter}
       />
 
@@ -124,21 +124,39 @@ export function CompetitorsView() {
         <div id="growth" />
         <div className="grid grid-2" style={{ marginBottom: 20 }}>
           <Fold
-            title={isEn ? 'Competitor Growth' : '📈 竞对增长走势'}
+            title={isEn ? 'Competitor Growth' : '竞对增长走势'}
             sub={isEn ? 'Net growth · One snapshot per crawl' : '7天净增 · 每次采集一个时点'}
             defaultOpen={true}
           >
-            <Empty
-              text={
-                isEn
-                  ? 'No competitor growth data yet — growth curves appear after at least two crawls.'
-                  : '还没有可用于算增长的竞对数据——增长需要至少两次采集。采两轮（或等定时采集跑过两轮）后，这里就会出现曲线。'
-              }
-            />
+            {Array.isArray(data?.growth) && data.growth.length > 0 ? (
+              <div className="stack" style={{ gap: 8 }}>
+                {data.growth.slice(0, 8).map((g: any, idx: number) => (
+                  <div key={g.competitorId || idx} className="row-between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+                    <span style={{ fontWeight: 600 }}>{g.name || g.handle || '竞对'}</span>
+                    <span className="mono">
+                      {g.followers != null ? `${Number(g.followers).toLocaleString()} 粉` : '—'}
+                      {typeof g.delta === 'number' && g.delta !== 0 ? (
+                        <span style={{ marginLeft: 8, color: g.delta > 0 ? 'var(--green)' : 'var(--red)' }}>
+                          {g.delta > 0 ? `+${g.delta.toLocaleString()}` : g.delta.toLocaleString()}
+                        </span>
+                      ) : null}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty
+                text={
+                  isEn
+                    ? 'No competitor growth data yet — growth curves appear after at least two crawls.'
+                    : '还没有可用于算增长的竞对数据——增长需要至少两次采集。采两轮（或等定时采集跑过两轮）后，这里就会出现曲线。'
+                }
+              />
+            )}
           </Fold>
 
           <Fold
-            title={isEn ? 'Crawl Logs' : '⏱ 采集记录台账'}
+            title={isEn ? 'Crawl Logs' : '采集记录台账'}
             sub={isEn ? 'Time coverage per crawl · Past 30 runs' : '每次抓取覆盖的时间段 · 最近 30 次'}
             note={
               runs[0]?.ranAt ? (
@@ -171,8 +189,8 @@ export function CompetitorsView() {
         >
           <CompetitorTopPosts
             topPosts={topPosts}
-            snapsByPostMap={{}}
-            postGrowth={{}}
+            snapsByPostMap={data?.snapsByPostMap || {}}
+            postGrowth={data?.postGrowth || {}}
             windowLabel={isEn ? '7d' : '7天'}
           />
         </Card>
@@ -188,9 +206,9 @@ export function CompetitorsView() {
         }
       >
         <ReaderVoice
-          comments={[]}
-          topics={[]}
-          kinds={{ question: 0, praise: 0, doubt: 0, wish: 0, other: 0 }}
+          comments={Array.isArray(data?.readerComments) ? data.readerComments : []}
+          topics={Array.isArray(data?.readerTopics) ? data.readerTopics : []}
+          kinds={data?.readerKinds || { question: 0, praise: 0, doubt: 0, wish: 0, other: 0 }}
           retentionDays={COMMENT_TEXT_PURGE_DAYS}
           emptyHint={
             isEn
@@ -199,7 +217,7 @@ export function CompetitorsView() {
           }
         />
       </Card>
-    </>
+    </div>
   );
 }
 

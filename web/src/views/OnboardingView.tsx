@@ -30,7 +30,7 @@ export default function OnboardingView() {
   }, []);
 
   return (
-    <div style={{ maxWidth: 840, margin: '0 auto', paddingBottom: 40 }}>
+    <div className="page-shell">
       <HubHeader
         title={isEn ? 'Ten-minute start' : '十分钟开场'}
         hint={
@@ -44,7 +44,7 @@ export default function OnboardingView() {
           </span>
         }
       />
-      <div style={{ marginTop: 8 }}>
+      <div>
         <OnboardingWizard initial={initial} lang={lang} />
       </div>
     </div>

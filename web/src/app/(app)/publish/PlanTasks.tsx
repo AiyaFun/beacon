@@ -169,6 +169,13 @@ export function PlanTasks({ plan, onChanged }: { plan: PlanView; onChanged: (pla
               >
                 {isEn ? (TASK_STATUS_LABEL_EN[t.status] ?? t.status) : (TASK_STATUS_LABEL[t.status] ?? t.status)}
               </span>
+              {t.extra?.style && <span className="badge badge-brand">{String(t.extra.style)}</span>}
+              {t.extra?.coverRatio && (
+                <span className="badge badge-gray">
+                  {String(t.extra.coverRatio)}
+                  {t.extra?.coverFormat ? ` · ${String(t.extra.coverFormat).toUpperCase()}` : ''}
+                </span>
+              )}
               {t.extra.usedBaseDraft && <span className="badge badge-gray">{isEn ? 'Base Draft Used' : '用的是原稿（没派生该平台版本）'}</span>}
               {t.channel === 'extension' && !t.calibrated && (
                 <span
@@ -182,8 +189,12 @@ export function PlanTasks({ plan, onChanged }: { plan: PlanView; onChanged: (pla
             <span className="row" style={{ gap: 6 }}>
               <button
                 className="btn btn-sm"
-                onClick={() => navigator.clipboard?.writeText(`${t.title}\n\n${t.content}`)}
-                title={isEn ? 'Copy title and body' : '复制标题与正文'}
+                onClick={() => {
+                  const tags = Array.isArray((t.extra as any)?.tags) ? (t.extra as any).tags as string[] : [];
+                  const tagLine = tags.length > 0 ? '\n\n' + tags.map((x) => `#${x}`).join(' ') : '';
+                  navigator.clipboard?.writeText(`${t.title}\n\n${t.content}${tagLine}`);
+                }}
+                title={isEn ? 'Copy title, body and tags' : '复制标题、正文与标签'}
               >
                 {isEn ? 'Copy' : '复制内容'}
               </button>
@@ -222,6 +233,21 @@ export function PlanTasks({ plan, onChanged }: { plan: PlanView; onChanged: (pla
           <div className="small muted" style={{ marginTop: 6 }}>
             {t.why}
           </div>
+          {Array.isArray((t.extra as any)?.tags) && (t.extra as any).tags.length > 0 && (
+            <div className="row wrap" style={{ gap: 5, marginTop: 6 }}>
+              {((t.extra as any).tags as string[]).map((tag) => (
+                <span key={tag} className="badge badge-gray" style={{ fontSize: 11.5 }}>
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
+          {(t.extra as any)?.firstComment && (
+            <div className="small muted" style={{ marginTop: 4 }}>
+              {isEn ? 'First comment: ' : '置顶首评：'}
+              {String((t.extra as any).firstComment)}
+            </div>
+          )}
           {t.requires && <div className="small muted">{isEn ? `Required: ${t.requires}` : `需要：${t.requires}`}</div>}
           {t.error && (
             <div className="small" style={{ color: 'var(--red)', marginTop: 6 }}>

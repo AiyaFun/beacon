@@ -19,3 +19,10 @@ export async function actSetChatgptModel(model: string) {
 export async function actDisconnectChatgpt() {
   return await api.post('/api/app/settings/chatgpt/disconnect', {});
 }
+
+// 兼容 ChatgptSubscriptionCard.tsx 导入别名
+export const actChatgptStartLogin = actStartChatgptLogin;
+export const actChatgptPollLogin = actPollChatgptLogin;
+export const actChatgptImportFromCli = actImportChatgptCli;
+export const actChatgptSetModel = actSetChatgptModel;
+export const actChatgptDisconnect = actDisconnectChatgpt;

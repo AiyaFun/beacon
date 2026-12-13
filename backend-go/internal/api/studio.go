@@ -87,8 +87,13 @@ func (a *App) studioSaveVersion(w http.ResponseWriter, r *http.Request, _ map[st
 }
 
 func (a *App) studioHumanVersion(w http.ResponseWriter, r *http.Request, p map[string]string) {
-	// 旁路：recordDiffPreference（AI初稿 vs 人工终稿偏好提炼）未迁，不影响版本落库本身；见方案文档标注。
-	a.studioSaveVersion(w, r, p, "human", func(prev, body, _ string) string { return diffSummary(prev, body) })
+	// 人工改稿自动记忆提炼：保存终稿的同时，异步从「上一版 vs 人工终稿」差异中提炼创作者偏好写入 MemoryEntry。
+	a.studioSaveVersion(w, r, p, "human", func(prev, body, _ string) string {
+		if s := a.optionalSession(r); s != nil {
+			go a.learnHumanDiffPreference(s, prev, body)
+		}
+		return diffSummary(prev, body)
+	})
 }
 func (a *App) studioSkillVersion(w http.ResponseWriter, r *http.Request, p map[string]string) {
 	a.studioSaveVersion(w, r, p, "ai", func(_, body, skillName string) string { return "技能「" + skillName + "」生成的成品" })

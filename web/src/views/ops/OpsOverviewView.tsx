@@ -1,10 +1,11 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { PageHead, Card, Stat, Empty } from '@/components/ui';
+import { Card, Stat, Empty } from '@/components/ui';
+import { OpsShell } from '@/components/OpsShell';
 import { fmtDateTime } from '@/lib/format';
-import { OpsNav } from '../../app/(ops)/OpsNav';
 import NotFound from '@/components/NotFound';
 
 export default function OpsOverviewView() {
@@ -58,38 +59,26 @@ export default function OpsOverviewView() {
   const recentAudit = data?.recentAudit || [];
 
   return (
-    <div className="ops-shell" style={{ padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
-      <header className="ops-header" style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 16 }}>{isEn ? 'Beacon · Ops Console' : '烽火台 · 平台运维台'}</strong>
-        <span className="badge badge-red">{isEn ? 'Cross-Tenant' : '跨租户 · 平台级'}</span>
-        <OpsNav />
-        <Link className="btn btn-sm btn-ghost" href="/" style={{ marginLeft: 'auto' }}>
-          {isEn ? 'Back to App' : '返回前台'}
-        </Link>
-      </header>
-
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <PageHead
-        title={isEn ? 'Platform Overview' : '平台总览'}
-        desc={isEn ? 'Cross-tenant perspective · Figures aggregated by Beijing time today' : '跨租户视角 · 数字按北京时间当日统计'}
-      />
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, margin: '20px 0' }}>
+    <OpsShell
+      title={isEn ? 'Platform Overview' : '平台总览'}
+      hint={isEn ? 'Cross-tenant perspective · Figures aggregated by Beijing time today' : '跨租户视角 · 数字按北京时间当日统计'}
+      error={error}
+    >
+      <div className="grid-stats">
         <Stat
           label={isEn ? 'Total Tenants' : '租户总数'}
           value={String(totalTenants)}
-          hint={suspended > 0 ? (isEn ? `${suspended} suspended` : `${suspended} 个已封禁`) : (isEn ? 'None suspended' : '无封禁')}
+          foot={suspended > 0 ? (isEn ? `${suspended} suspended` : `${suspended} 个已封禁`) : (isEn ? 'None suspended' : '无封禁')}
         />
         <Stat
           label={isEn ? 'Paid Tenants' : '付费租户'}
           value={String(paid)}
-          hint={isEn ? 'Active paid subscriptions' : '有效付费租户'}
+          foot={isEn ? 'Active paid subscriptions' : '有效付费租户'}
         />
         <Stat
           label={isEn ? 'AI Calls Today' : '今日 AI 调用'}
           value={String(todayCalls)}
-          hint={isEn ? 'Model requests' : '次大模型请求'}
+          foot={isEn ? 'Model requests' : '次大模型请求'}
         />
       </div>
 
@@ -112,7 +101,9 @@ export default function OpsOverviewView() {
                   <tr key={a.id}>
                     <td>{fmtDateTime(a.createdAt)}</td>
                     <td>{a.actorName || a.actorId}</td>
-                    <td><span className="badge badge-brand">{a.action}</span></td>
+                    <td>
+                      <span className="badge badge-brand">{a.action}</span>
+                    </td>
                     <td>{a.targetLabel || a.targetId}</td>
                   </tr>
                 ))}
@@ -121,6 +112,6 @@ export default function OpsOverviewView() {
           </div>
         )}
       </Card>
-    </div>
+    </OpsShell>
   );
 }

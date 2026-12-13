@@ -807,7 +807,7 @@ export function Rewriter({
               padding: '10px 14px',
               marginBottom: 10,
               background: 'var(--surface-2)',
-              borderLeft: '3px solid var(--amber)',
+              border: '1px solid color-mix(in srgb, var(--amber) 30%, var(--border))',
             }}
           >
             <div className="row-between wrap" style={{ gap: 10 }}>

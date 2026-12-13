@@ -218,8 +218,8 @@ func (p *Postgres) CreateMemberWithAccountID(ctx context.Context, tenantID, name
 		if name == "" {
 			tenantName = "我的工作室"
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO "Tenant"(id,name,plan,"planExpiresAt","updatedAt") VALUES($1,$2,'trial',$3,$4)`,
-			tid, tenantName, now.Add(TrialDays*24*time.Hour), now); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO "Tenant"(id,name,plan,"planExpiresAt") VALUES($1,$2,'trial',$3)`,
+			tid, tenantName, now.Add(TrialDays*24*time.Hour)); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO "Workspace"(id,"tenantId",name) VALUES($1,$2,'主工作区')`, wsID, tid); err != nil {
@@ -229,8 +229,8 @@ func (p *Postgres) CreateMemberWithAccountID(ctx context.Context, tenantID, name
 			id, tid, name, phone, accountID, role, now); err != nil {
 			return nil, err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO "CreatorAccount"(id,"workspaceId",name,platform,"personaCard","styleFingerprint","updatedAt") VALUES($1,$2,'我的账号','multi',$3,'{"voice":[],"format":[],"topic":[]}',$4)`,
-			accID, wsID, emptyPersonaJSON, now); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO "CreatorAccount"(id,"workspaceId",name,platform,"personaCard","styleFingerprint") VALUES($1,$2,'我的账号','multi',$3,'{"voice":[],"format":[],"topic":[]}')`,
+			accID, wsID, emptyPersonaJSON); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {

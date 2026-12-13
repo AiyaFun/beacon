@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { PLATFORM_LIST } from '@/lib/constants';
 import { Icon } from '@/components/icons';
 import { actCreateDraft, type CreateDraftMode } from './actions';
@@ -99,29 +99,41 @@ export function NewDraftDialog({ defaultPlatform }: { defaultPlatform?: string }
 
   return (
     <Overlay label={lang === 'en' ? 'New Draft' : '新建草稿'} onClose={() => setOpen(false)} closable={!pending}>
-      <div
-        className="card"
-        style={{ padding: 20, background: 'var(--surface)', width: 460, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto' }}
-      >
-        <div className="row-between" style={{ marginBottom: 10 }}>
-          <b className="small">{lang === 'en' ? 'New Draft' : '新建草稿'}</b>
-          <button className="btn btn-sm btn-ghost" onClick={() => setOpen(false)}>{lang === 'en' ? 'Close' : '关闭'}</button>
-        </div>
-
-        <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>
-          {modes.map((m) => (
-            <button
-              key={m.key}
-              className={`btn btn-sm ${mode === m.key ? 'btn-accent' : 'btn-ghost'}`}
-              onClick={() => setMode(m.key)}
-            >
-              {m.name}
+      <DialogCard
+        size="md"
+        title={lang === 'en' ? 'New Draft' : '新建草稿'}
+        subtitle={cur.hint}
+        onClose={() => setOpen(false)}
+        closeDisabled={pending}
+        closeLabel={lang === 'en' ? 'Close' : '关闭'}
+        tabsBar={
+          <div className="dialog-tabs">
+            {modes.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                className={`dialog-tab${mode === m.key ? ' active' : ''}`}
+                onClick={() => setMode(m.key)}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+        }
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setOpen(false)} disabled={pending}>
+              {lang === 'en' ? 'Cancel' : '取消'}
             </button>
-          ))}
-        </div>
-        <div className="small muted" style={{ marginBottom: 10, lineHeight: 1.6 }}>{cur.hint}</div>
-
-        <div className="stack" style={{ gap: 8 }}>
+            <button type="button" className="btn btn-sm btn-primary" onClick={submit} disabled={pending}>
+              {pending
+                ? (mode === 'idea' ? (lang === 'en' ? 'Generating…' : '生成中…') : (lang === 'en' ? 'Creating…' : '创建中…'))
+                : (lang === 'en' ? 'Create' : '创建')}
+            </button>
+          </>
+        }
+      >
+        <div className="stack" style={{ gap: 10 }}>
           <input
             className="input"
             placeholder={lang === 'en' ? 'Title (optional, auto-extracts from first line)' : '标题（可留空，会自动取正文首行）'}
@@ -156,18 +168,8 @@ export function NewDraftDialog({ defaultPlatform }: { defaultPlatform?: string }
           )}
           {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
           {note && <div className="small muted">ℹ️ {note}</div>}
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn btn-sm btn-primary" onClick={submit} disabled={pending}>
-              {pending
-                ? (mode === 'idea' ? (lang === 'en' ? 'Generating…' : '生成中…') : (lang === 'en' ? 'Creating…' : '创建中…'))
-                : (lang === 'en' ? 'Create' : '创建')}
-            </button>
-            <button className="btn btn-sm btn-ghost" onClick={() => setOpen(false)} disabled={pending}>
-              {lang === 'en' ? 'Cancel' : '取消'}
-            </button>
-          </div>
         </div>
-      </div>
+      </DialogCard>
     </Overlay>
   );
 }

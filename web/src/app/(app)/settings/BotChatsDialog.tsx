@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { fmtDateTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { actSyncBotChats } from './bot-actions';
@@ -75,39 +75,50 @@ export function BotChatsDialog({ providerName, providerKey, rows, onClose }: Pro
 
   return (
     <Overlay label={titleText} onClose={onClose}>
-      <div className="dialog-card" style={{ width: 'min(760px, 94vw)', maxHeight: '86vh', overflowY: 'auto', padding: 18 }}>
-        <div className="row" style={{ gap: 10, alignItems: 'center', marginBottom: 12 }}>
-          <b style={{ fontSize: 16, flex: 1 }}>{titleText}</b>
-          <button className="btn btn-sm btn-ghost" aria-label={lang === 'en' ? 'Close' : '关闭'} onClick={onClose}>✕</button>
-        </div>
-
-        <div className="row wrap" style={{ gap: 8, alignItems: 'center', marginBottom: 12 }}>
-          {([
-            ['group', lang === 'en' ? `Groups ${groups.length}` : `群聊 ${groups.length}`],
-            ['p2p', lang === 'en' ? `Direct Chats ${p2p.length}` : `私聊 ${p2p.length}`],
-            ['users', lang === 'en' ? `Users ${users.length}` : `用户 ${users.length}`],
-          ] as const).map(([k, t]) => (
-            <button key={k} className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab(k)}>{t}</button>
-          ))}
-          <span style={{ flex: 1 }} />
-          {syncable.length > 0 && (
-            <button
-              className="btn btn-sm btn-ghost"
-              onClick={sync}
-              disabled={pending}
-              title={
-                lang === 'en'
-                  ? 'Call Feishu im/v1/chats API to discover all groups bot has joined'
-                  : '调飞书 im/v1/chats 列出机器人所在的全部群（含还没说过话的）'
-              }
-            >
-              {pending
-                ? (lang === 'en' ? 'Syncing…' : '同步中…')
-                : (lang === 'en' ? '⟳ Sync Feishu Groups' : '⟳ 从飞书同步群列表')}
-            </button>
-          )}
-          {msg && <span className="small muted">{msg}</span>}
-        </div>
+      <DialogCard
+        size="lg"
+        title={titleText}
+        onClose={onClose}
+        closeLabel={lang === 'en' ? 'Close' : '关闭'}
+        tabsBar={
+          <>
+            <div className="dialog-tabs">
+              {([
+                ['group', lang === 'en' ? `Groups (${groups.length})` : `群聊 (${groups.length})`],
+                ['p2p', lang === 'en' ? `Direct Chats (${p2p.length})` : `私聊 (${p2p.length})`],
+                ['users', lang === 'en' ? `Users (${users.length})` : `用户 (${users.length})`],
+              ] as const).map(([k, t]) => (
+                <button key={k} type="button" className={`dialog-tab${tab === k ? ' active' : ''}`} onClick={() => setTab(k)}>{t}</button>
+              ))}
+            </div>
+            <div className="row wrap" style={{ gap: 8 }}>
+              {msg && <span className="small muted">{msg}</span>}
+              {syncable.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={sync}
+                  disabled={pending}
+                  title={
+                    lang === 'en'
+                      ? 'Call Feishu im/v1/chats API to discover all groups bot has joined'
+                      : '调飞书 im/v1/chats 列出机器人所在的全部群（含还没说过话的）'
+                  }
+                >
+                  {pending
+                    ? (lang === 'en' ? 'Syncing…' : '同步中…')
+                    : (lang === 'en' ? '⟳ Sync Feishu Groups' : '⟳ 从飞书同步群列表')}
+                </button>
+              )}
+            </div>
+          </>
+        }
+        footer={
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            {lang === 'en' ? 'Close' : '关闭'}
+          </button>
+        }
+      >
 
         {tab === 'group' && (groups.length === 0 ? (
           <Empty
@@ -198,12 +209,12 @@ export function BotChatsDialog({ providerName, providerKey, rows, onClose }: Pro
           </div>
         ))}
 
-        <div className="small muted" style={{ marginTop: 12, lineHeight: 1.7 }}>
+        <div className="small muted" style={{ marginTop: 4, lineHeight: 1.7 }}>
           {lang === 'en'
             ? 'Real-time counters tracked from inbound webhook events (up to 200 participants per conversation). Pruned when the bot integration is removed.'
             : '数字都是真数：从收到的每条消息里记下的会话、发言人与计数（每个会话最多记 200 位发言人）。删除机器人时一并删除。'}
         </div>
-      </div>
+      </DialogCard>
     </Overlay>
   );
 }

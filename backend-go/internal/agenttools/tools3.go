@@ -22,9 +22,36 @@ type PublishMetric struct {
 	CommentSamples              []string
 }
 
+var hookedSchemas = map[string]string{
+	"collect_competitor":    `{"type":"object","properties":{"competitorId":{"type":"string","description":"竞对账号 ID"}},"required":["competitorId"]}`,
+	"generate_topics":       `{"type":"object","properties":{"count":{"type":"integer","description":"生成条数，默认 6"},"focus":{"type":"string","description":"可选选题侧重方向"}}}`,
+	"clip_url":              `{"type":"object","properties":{"url":{"type":"string","description":"要剪藏读取的 https 网页地址"}},"required":["url"]}`,
+	"generate_image":        `{"type":"object","properties":{"prompt":{"type":"string","description":"封面或配图的详细画面描述"}},"required":["prompt"]}`,
+	"run_advisor":           `{"type":"object","properties":{"brief":{"type":"string","description":"要请智囊团会诊的选题背景或草稿要点"}},"required":["brief"]}`,
+	"dispatch_browser_task": `{"type":"object","properties":{"kind":{"type":"string","description":"任务类型: collect_competitor|collect_self_profile|collect_self_backend|open_and_read"},"platform":{"type":"string","description":"平台标识"},"competitorId":{"type":"string"},"url":{"type":"string"}},"required":["kind"]}`,
+	"account_performance":   `{"type":"object","properties":{"days":{"type":"integer","description":"统计天数，默认 30"}}}`,
+	"work_metrics":          `{"type":"object","properties":{"platform":{"type":"string","description":"可选按平台过滤"},"limit":{"type":"integer","description":"返回条数"}}}`,
+	"list_comments":         `{"type":"object","properties":{"scope":{"type":"string","description":"own|rival"},"limit":{"type":"integer"}}}`,
+	"genes_summary":         `{"type":"object","properties":{"platform":{"type":"string"}}}`,
+	"algorithm_hint":        `{"type":"object","properties":{"platform":{"type":"string","description":"目标平台，如 douyin/xiaohongshu/wechat/bilibili"}},"required":["platform"]}`,
+	"run_shell":             `{"type":"object","properties":{"command":{"type":"string","description":"要执行的命令"}},"required":["command"]}`,
+	"read_file":             `{"type":"object","properties":{"path":{"type":"string","description":"工作目录内相对路径"}},"required":["path"]}`,
+	"write_file":            `{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}`,
+	"list_dir":              `{"type":"object","properties":{"path":{"type":"string","description":"相对目录，默认 ."}}}`,
+	"export_scrape_script":  `{"type":"object","properties":{"url":{"type":"string"},"fields":{"type":"string"}}}`,
+	"browse_local":          `{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}`,
+	"record_ai_citation":    `{"type":"object","properties":{"engine":{"type":"string"},"question":{"type":"string"},"sourceUrl":{"type":"string"}},"required":["engine","sourceUrl"]}`,
+	"operate_browser":       `{"type":"object","properties":{"action":{"type":"string","description":"read|navigate|click|type|scroll|wait|done"},"url":{"type":"string"},"ref":{"type":"string"},"text":{"type":"string"}},"required":["action"]}`,
+	"create_recipe":         `{"type":"object","properties":{"url":{"type":"string","description":"目标站点 https URL"},"origin":{"type":"string"},"name":{"type":"string"}}}`,
+}
+
 // hooked 与 Unavailable 同签名，最后一参 reason 用作通道未组装时的具体卡点说明。
 func hooked(b Backend, name, label, action string, write, costly, contract bool, timeoutMs int, desc, reason string) Spec {
-	return spec(name, label, action, write, costly, contract, timeoutMs, desc, `{"type":"object","properties":{}}`,
+	schema := hookedSchemas[name]
+	if schema == "" {
+		schema = `{"type":"object","properties":{}}`
+	}
+	return spec(name, label, action, write, costly, contract, timeoutMs, desc, schema,
 		func(ctx context.Context, tc Context, args map[string]any) (Result, error) {
 			return runHooked(ctx, b, name, reason, tc, args)
 		})

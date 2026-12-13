@@ -418,7 +418,7 @@ export function DataView() {
                   : `所选作品平均互动率为 ${avgEngagementRate.toFixed(1)}%，持续回填将自动校准创作偏好。`}
           </div>
         </div>
-        <Link href="/data?range=all" className="btn small">
+        <Link href="/data?range=all" className="btn btn-sm">
           {isEn ? 'View All Time' : '查看全部时间'}
         </Link>
       </div>
@@ -451,7 +451,7 @@ export function DataView() {
           </div>
           <Link
             href="/data?view=genes"
-            className="btn primary"
+            className="btn btn-sm btn-primary"
             style={{ textAlign: 'center', textDecoration: 'none' }}
           >
             {isEn ? 'Generate Retrospective' : '生成复盘'}
@@ -805,7 +805,7 @@ export function DataView() {
                                   )}
                                 </td>
                                 <td>
-                                  <ReviewCell recordId={r.id} initial={r.storedReview || null} />
+                                  <ReviewCell publishId={r.id} stored={r.storedReview || null} />
                                 </td>
                                 <td>
                                   <MetricsUpdater recordId={r.id} current={m} />

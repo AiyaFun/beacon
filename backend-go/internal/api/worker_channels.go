@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -183,6 +184,110 @@ func (a *App) fetch60s(ctx context.Context, base, source string) ([]hotEntry, er
 	return out, nil
 }
 
+var rsshubHotRoute = map[string]string{
+	"xiaohongshu": "/xiaohongshu/board/hot",
+	"x":           "/twitter/trends/23424977",
+	"weibo":       "/weibo/search/hot",
+	"zhihu":       "/zhihu/hot",
+	"bilibili":    "/bilibili/hot-search",
+}
+
+func (a *App) fetchYouTubeHot(ctx context.Context) ([]hotEntry, error) {
+	if strings.TrimSpace(a.Cfg.YouTubeAPIKey) == "" {
+		return nil, fmt.Errorf("未配置 BEACON_YOUTUBE_API_KEY")
+	}
+	u := "https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=US&maxResults=25&key=" + url.QueryEscape(a.Cfg.YouTubeAPIKey)
+	tr := &http.Transport{}
+	if proxyRaw := strings.TrimSpace(os.Getenv("BEACON_HTTP_PROXY")); proxyRaw != "" {
+		if pu, err := url.Parse(proxyRaw); err == nil {
+			tr.Proxy = http.ProxyURL(pu)
+		}
+	}
+	cl := &http.Client{Timeout: 12 * time.Second, Transport: tr}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := cl.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return nil, fmt.Errorf("YouTube HTTP %d", res.StatusCode)
+	}
+	var body struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Snippet struct {
+				Title       string `json:"title"`
+				Description string `json:"description"`
+			} `json:"snippet"`
+			Statistics struct {
+				ViewCount string `json:"viewCount"`
+			} `json:"statistics"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	var out []hotEntry
+	for _, it := range body.Items {
+		title := strings.TrimSpace(it.Snippet.Title)
+		if title == "" {
+			continue
+		}
+		var views float64
+		_, _ = fmt.Sscanf(it.Statistics.ViewCount, "%f", &views)
+		out = append(out, hotEntry{
+			Title: title,
+			URL:   "https://www.youtube.com/watch?v=" + it.ID,
+			Heat:  views,
+			Desc:  truncRunes(strings.TrimSpace(it.Snippet.Description), 120),
+		})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("YouTube 空数据")
+	}
+	return out, nil
+}
+
+func (a *App) fetchRSSHubHot(ctx context.Context, base, source string) ([]hotEntry, error) {
+	route, ok := rsshubHotRoute[source]
+	if !ok || strings.TrimSpace(base) == "" {
+		return nil, fmt.Errorf("rsshub 无此源或未配置")
+	}
+	m, err := fetchJSON(ctx, strings.TrimRight(base, "/")+route+"?format=json", 10*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	arr, _ := m["items"].([]any)
+	var out []hotEntry
+	for i, raw := range arr {
+		im, _ := raw.(map[string]any)
+		title, _ := im["title"].(string)
+		if strings.TrimSpace(title) == "" {
+			continue
+		}
+		e := hotEntry{
+			Title: strings.TrimSpace(title),
+			Heat:  float64(max(1000, 300000-i*8000)),
+		}
+		e.URL, _ = im["url"].(string)
+		if desc, ok := im["summary"].(string); ok {
+			e.Desc = truncRunes(strings.TrimSpace(desc), 120)
+		}
+		out = append(out, e)
+		if len(out) >= 30 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("RSSHub %s 空数据", source)
+	}
+	return out, nil
+}
+
 var platformWindowHours = map[string]float64{"douyin": 36, "weibo": 36, "xiaohongshu": 96, "wechat": 120, "shipinhao": 72, "bilibili": 240, "youtube": 240, "x": 36, "tiktok": 72, "zhihu": 72, "baidu": 48, "toutiao": 48}
 
 func computeLifecycle(heat, peakHeat float64, firstSeen, lastSeen time.Time, source string, now time.Time) string {
@@ -229,11 +334,17 @@ func (a *App) JobIngestHot(ctx context.Context) (string, error) {
 	for _, source := range hotSources {
 		var entries []hotEntry
 		var err error
-		if dailyBase != "" {
+		if source == "youtube" {
+			entries, err = a.fetchYouTubeHot(ctx)
+		}
+		if entries == nil && dailyBase != "" {
 			entries, err = a.fetchDailyHot(ctx, dailyBase, source)
 		}
 		if entries == nil && !a.Cfg.Hot60sDisabled {
 			entries, err = a.fetch60s(ctx, sixtyBase, source)
+		}
+		if entries == nil && a.Cfg.RssHubBaseURL != "" {
+			entries, err = a.fetchRSSHubHot(ctx, a.Cfg.RssHubBaseURL, source)
 		}
 		if entries == nil {
 			degraded = append(degraded, source)

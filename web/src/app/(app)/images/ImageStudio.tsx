@@ -63,6 +63,7 @@ export function ImageStudio({
   const [items, setItems] = useState(gallery);
   const [consent, setConsent] = useState(false);
   const [uploadKind, setUploadKind] = useState<'portrait' | 'background' | 'brand'>('background');
+  const [purpose, setPurpose] = useState<'cover' | 'illustration' | 'card'>('illustration');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const lines = scenes
@@ -75,11 +76,13 @@ export function ImageStudio({
     setErr('');
     setMsg('');
     start(async () => {
+      const purposeHint =
+        purpose === 'cover' ? '文章封面主视觉构图' : purpose === 'card' ? '社交图卡视觉构图' : '正文无字配图';
       const r = await actRunFreeImages({
         scenes: lines,
         styleKey,
         specKey,
-        extra,
+        extra: extra ? `${purposeHint}；${extra}` : purposeHint,
         referenceAssetIds: refs,
       });
       if (!r.ok) {
@@ -141,8 +144,8 @@ export function ImageStudio({
             <label>{isEn ? 'Purpose' : '用途'}</label>
             <select
               className="select input"
-              value={uploadKind === 'portrait' ? 'illustration' : 'cover'}
-              onChange={() => {}}
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value as 'cover' | 'illustration' | 'card')}
             >
               <option value="cover">{isEn ? 'Cover' : '文章封面'}</option>
               <option value="illustration">{isEn ? 'Illustration' : '正文配图'}</option>

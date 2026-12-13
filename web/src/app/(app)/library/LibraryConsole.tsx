@@ -7,7 +7,7 @@ import { platformName } from '@/lib/constants';
 import { useI18n } from '@/lib/i18n';
 import { HubHeader } from '@/components/HubHeader';
 import { IntelTabs } from '@/components/IntelTabs';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import {
   actAddInspiration,
 } from '../inspiration/actions';
@@ -109,9 +109,10 @@ function getItemMetaAndStatus(it: LibraryItem, isEn: boolean) {
 interface LibraryConsoleProps {
   items: LibraryItem[];
   hasArkChannel?: boolean;
+  topNotice?: React.ReactNode;
 }
 
-export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleProps) {
+export function LibraryConsole({ items, hasArkChannel = false, topNotice }: LibraryConsoleProps) {
   const router = useRouter();
   const { lang, dict } = useI18n();
   const isEn = lang === 'en';
@@ -295,7 +296,7 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
         action={
           <button
             type="button"
-            className="btn primary"
+            className="btn btn-sm btn-primary"
             onClick={() => {
               setSaveTab('link');
               setShowSaveModal(true);
@@ -305,6 +306,8 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
           </button>
         }
       />
+
+      {topNotice}
 
       {/* ── 顶部搜索与筛选控制条 ── */}
       <div className="library-command">
@@ -671,7 +674,7 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
                 </Link>
 
                 <Link
-                  href={`/editor?inspirationId=${encodeURIComponent(activeItem.id)}`}
+                  href={`/studio?inspirationId=${encodeURIComponent(activeItem.id)}&title=${encodeURIComponent(activeItem.title)}`}
                   className="btn"
                 >
                   {isEn ? 'Add to Draft' : '加入草稿'}
@@ -715,64 +718,68 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
         <Overlay
           onClose={() => setShowSaveModal(false)}
           label={isEn ? 'Save Link or Upload Video' : '保存链接或上传视频'}
+          closable={!pending}
         >
-          <div
-            className="surface"
-            style={{
-              maxWidth: 640,
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: 14,
-              padding: 24,
-              border: '1px solid var(--border)',
-            }}
-            onClick={(e) => e.stopPropagation()}
+          <DialogCard
+            size="lg"
+            title={isEn ? 'Save to Content Library' : '保存内容进资讯库'}
+            subtitle={isEn ? 'Save external links, dissect video files, or inspect shortcut ingestion channels' : '手动剪藏外部链接、拆解本地音视频文件，或查看快捷存入通道'}
+            onClose={() => setShowSaveModal(false)}
+            closeDisabled={pending}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            tabsBar={
+              <div className="dialog-tabs">
+                <button
+                  type="button"
+                  className={`dialog-tab${saveTab === 'link' ? ' active' : ''}`}
+                  onClick={() => setSaveTab('link')}
+                >
+                  {isEn ? 'Save Link or Note' : '保存链接 / 笔记'}
+                </button>
+                <button
+                  type="button"
+                  className={`dialog-tab${saveTab === 'video' ? ' active' : ''}`}
+                  onClick={() => setSaveTab('video')}
+                >
+                  {isEn ? 'Video Dissection' : '视频文件拆解'}
+                </button>
+                <button
+                  type="button"
+                  className={`dialog-tab${saveTab === 'guide' ? ' active' : ''}`}
+                  onClick={() => setSaveTab('guide')}
+                >
+                  {isEn ? 'Ingestion Methods' : '4 种快捷存入方式'}
+                </button>
+              </div>
+            }
+            footer={
+              saveTab === 'link' ? (
+                <>
+                  <button type="button" className="btn btn-sm" onClick={() => setShowSaveModal(false)} disabled={pending}>
+                    {isEn ? 'Cancel' : '取消'}
+                  </button>
+                  <button type="submit" form="library-quick-save-form" className="btn btn-sm btn-primary" disabled={pending}>
+                    {pending ? (isEn ? 'Saving…' : '保存中…') : (isEn ? 'Save to Library' : '立即保存')}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-sm" onClick={() => setShowSaveModal(false)}>
+                  {isEn ? 'Close' : '关闭'}
+                </button>
+              )
+            }
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{isEn ? 'Save to Content Library' : '保存内容进资讯库'}</h3>
-              <button type="button" className="btn small ghost" onClick={() => setShowSaveModal(false)}>✕</button>
-            </div>
-
-            {/* 顶部分签 */}
-            <div style={{ display: 'flex', gap: 8, marginBottom: 16, borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${saveTab === 'link' ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setSaveTab('link')}
-              >
-                {isEn ? 'Save Link or Note' : '保存链接/笔记'}
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${saveTab === 'video' ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setSaveTab('video')}
-              >
-                {isEn ? 'Video Dissection' : '视频文件拆解'}
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${saveTab === 'guide' ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setSaveTab('guide')}
-              >
-                {isEn ? 'Ingestion Methods' : '4 种快捷存入方式'}
-              </button>
-            </div>
-
             {saveTab === 'link' && (
-              <form onSubmit={handleQuickSave} className="stack" style={{ gap: 14 }}>
+              <form id="library-quick-save-form" onSubmit={handleQuickSave} className="stack" style={{ gap: 12 }}>
                 {saveError && (
-                  <div style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', borderRadius: 6, fontSize: 13 }}>
-                    {saveError}
-                  </div>
+                  <div className="banner error">{saveError}</div>
                 )}
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  <label className="field-label">
                     {isEn ? 'Title / Core Topic *' : '标题或核心主题 *'}
                   </label>
                   <input
                     className="input"
-                    style={{ width: '100%' }}
                     placeholder={isEn ? 'e.g. Why high performers don’t do time management' : '如：为什么真正高效的人不做时间管理'}
                     value={saveTitle}
                     onChange={(e) => setSaveTitle(e.target.value)}
@@ -781,83 +788,71 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  <label className="field-label">
                     {isEn ? 'Article or Video URL (Optional)' : '网页/文章/视频链接（选填）'}
                   </label>
                   <input
                     className="input"
-                    style={{ width: '100%' }}
                     placeholder="https://..."
                     value={saveUrl}
                     onChange={(e) => setSaveUrl(e.target.value)}
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="grid grid-2" style={{ gap: 12 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                    <label className="field-label">
                       {isEn ? 'Author / Creator (Optional)' : '作者/创作者（选填）'}
                     </label>
                     <input
                       className="input"
-                      style={{ width: '100%' }}
                       placeholder={isEn ? 'Author name' : '作者名或机构'}
                       value={saveAuthor}
                       onChange={(e) => setSaveAuthor(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                    <label className="field-label">
                       {isEn ? 'Note / Quick Thought (Optional)' : '个人备注/一句启发（选填）'}
                     </label>
                     <input
                       className="input"
-                      style={{ width: '100%' }}
                       placeholder={isEn ? 'Why this caught your eye' : '为什么存这条，有什么想法'}
                       value={saveNote}
                       onChange={(e) => setSaveNote(e.target.value)}
                     />
                   </div>
                 </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
-                  <button type="button" className="btn" onClick={() => setShowSaveModal(false)}>
-                    {isEn ? 'Cancel' : '取消'}
-                  </button>
-                  <button type="submit" className="btn primary" disabled={pending}>
-                    {pending ? (isEn ? 'Saving…' : '保存中…') : (isEn ? 'Save to Library' : '立即保存')}
-                  </button>
-                </div>
               </form>
             )}
 
             {saveTab === 'video' && (
-              <div style={{ marginTop: 4 }}>
+              <div>
                 <VideoAnalyzeCard hasArkChannel={hasArkChannel} />
               </div>
             )}
 
             {saveTab === 'guide' && (
-              <div className="stack" style={{ gap: 12, lineHeight: 1.6, fontSize: 13 }}>
-                <div style={{ padding: 12, borderRadius: 8, background: 'var(--surface-2)' }}>
+              <div className="stack" style={{ gap: 10, lineHeight: 1.6, fontSize: 13 }}>
+                <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
                   <strong>1. 浏览器采集助手（推荐）</strong>
                   <p className="muted" style={{ margin: '4px 0 0' }}>
                     安装插件后，在小红书、抖音、X、B站、YouTube、公众号文章等页面右键「存进烽火台资讯库」。
                   </p>
                 </div>
-                <div style={{ padding: 12, borderRadius: 8, background: 'var(--surface-2)' }}>
+                <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
                   <strong>2. 社群消息发链接</strong>
                   <p className="muted" style={{ margin: '4px 0 0' }}>
                     在对接群里 @机器人 发送链接，自动抓取并提炼结构化摘要。
                   </p>
                 </div>
-                <div style={{ padding: 12, borderRadius: 8, background: 'var(--surface-2)' }}>
+                <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
                   <strong>3. 粘贴正文直接录入</strong>
                   <p className="muted" style={{ margin: '4px 0 0' }}>
                     防爬或付费文章，可复制正文（300字以上）直接在灵感收集箱粘贴。
                   </p>
                 </div>
-                <div style={{ padding: 12, borderRadius: 8, background: 'var(--surface-2)' }}>
+                <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
                   <strong>4. 视频拆解引擎</strong>
                   <p className="muted" style={{ margin: '4px 0 0' }}>
                     上传 50MB 以内视频或音频文件，自动提取时间线、节奏章节和爆点拆解。
@@ -865,7 +860,7 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
                 </div>
               </div>
             )}
-          </div>
+          </DialogCard>
         </Overlay>
       )}
 
@@ -875,29 +870,23 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
           onClose={() => setShowBatchModal(false)}
           label={isEn ? 'Batch Actions' : '批量处理资料'}
         >
-          <div
-            className="surface"
-            style={{
-              maxWidth: 480,
-              width: '100%',
-              borderRadius: 14,
-              padding: 24,
-              border: '1px solid var(--border)',
-            }}
-            onClick={(e) => e.stopPropagation()}
+          <DialogCard
+            size="sm"
+            title={isEn ? 'Batch Operations' : '资料批量操作'}
+            subtitle={
+              isEn
+                ? `Workspace contains ${displayItems.length} items. Trigger batch exports or AI organization.`
+                : `当前工作区共包含 ${displayItems.length} 条资料，可执行批量导出或快捷整理。`
+            }
+            onClose={() => setShowBatchModal(false)}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              <button type="button" className="btn btn-sm" onClick={() => setShowBatchModal(false)}>
+                {isEn ? 'Close' : '关闭'}
+              </button>
+            }
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{isEn ? 'Batch Operations' : '资料批量操作'}</h3>
-              <button type="button" className="btn small ghost" onClick={() => setShowBatchModal(false)}>✕</button>
-            </div>
-
-            <p className="small muted" style={{ lineHeight: 1.6 }}>
-              {isEn
-                ? 'Selected workspace contains ' + displayItems.length + ' items. You can trigger batch updates or exports below.'
-                : '当前工作区共包含 ' + displayItems.length + ' 条资料。你可以执行批量导出或快捷整理。'}
-            </p>
-
-            <div className="stack" style={{ gap: 10, marginTop: 16 }}>
+            <div className="stack" style={{ gap: 10 }}>
               <button
                 type="button"
                 className="btn"
@@ -922,7 +911,7 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
                 ✨ {isEn ? 'Re-generate Summaries for Unorganized' : '为待整理条目批量提炼 AI 摘要'}
               </button>
             </div>
-          </div>
+          </DialogCard>
         </Overlay>
       )}
 
@@ -932,76 +921,75 @@ export function LibraryConsole({ items, hasArkChannel = false }: LibraryConsoleP
           onClose={() => setShowFilterModal(false)}
           label={isEn ? 'Advanced Filters' : '更多筛选条件'}
         >
-          <div
-            className="surface"
-            style={{
-              maxWidth: 440,
-              width: '100%',
-              borderRadius: 14,
-              padding: 24,
-              border: '1px solid var(--border)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{isEn ? 'Advanced Filters' : '更多筛选'}</h3>
-              <button type="button" className="btn small ghost" onClick={() => setShowFilterModal(false)}>✕</button>
-            </div>
-
-            <div className="stack" style={{ gap: 14 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                  {isEn ? 'State Filter' : '状态'}
-                </label>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {['all', 'status:summary', 'status:pending', 'status:used'].map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      className={`btn btn-sm ${activeFacet === k ? 'btn-primary' : 'btn-ghost'}`}
-                      onClick={() => setActiveFacet(k)}
-                    >
-                      {k === 'all'
-                        ? (isEn ? 'All' : '全部')
-                        : k === 'status:summary'
-                        ? (isEn ? 'Summarized' : '已出摘要')
-                        : k === 'status:pending'
-                        ? (isEn ? 'Pending' : '待整理')
-                        : (isEn ? 'Converted' : '已转选题')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                  {isEn ? 'Sort Order' : '排序方式'}
-                </label>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {(['latest', 'chars', 'oldest'] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className={`btn btn-sm ${sortBy === s ? 'btn-primary' : 'btn-ghost'}`}
-                      onClick={() => setSortBy(s)}
-                    >
-                      {sortLabels[s]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+          <DialogCard
+            size="sm"
+            title={isEn ? 'Advanced Filters' : '更多筛选'}
+            onClose={() => setShowFilterModal(false)}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              <>
                 <button
                   type="button"
-                  className="btn primary"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setActiveFacet('all');
+                    setSortBy('latest');
+                  }}
+                >
+                  {isEn ? 'Reset' : '重置'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
                   onClick={() => setShowFilterModal(false)}
                 >
                   {isEn ? 'Apply' : '确定'}
                 </button>
+              </>
+            }
+          >
+            <div>
+              <label className="field-label">
+                {isEn ? 'State Filter' : '状态'}
+              </label>
+              <div className="row wrap" style={{ gap: 6 }}>
+                {['all', 'status:summary', 'status:pending', 'status:used'].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`btn btn-sm ${activeFacet === k ? 'btn-primary' : ''}`}
+                    onClick={() => setActiveFacet(k)}
+                  >
+                    {k === 'all'
+                      ? (isEn ? 'All' : '全部')
+                      : k === 'status:summary'
+                      ? (isEn ? 'Summarized' : '已出摘要')
+                      : k === 'status:pending'
+                      ? (isEn ? 'Pending' : '待整理')
+                      : (isEn ? 'Converted' : '已转选题')}
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
+
+            <div>
+              <label className="field-label">
+                {isEn ? 'Sort Order' : '排序方式'}
+              </label>
+              <div className="row wrap" style={{ gap: 6 }}>
+                {(['latest', 'chars', 'oldest'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`btn btn-sm ${sortBy === s ? 'btn-primary' : ''}`}
+                    onClick={() => setSortBy(s)}
+                  >
+                    {sortLabels[s]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

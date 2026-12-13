@@ -30,6 +30,10 @@ func NewClient(base, token string) *Client {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any) (map[string]any, error) {
+	return c.doWithHeaders(ctx, method, path, body, nil)
+}
+
+func (c *Client) doWithHeaders(ctx context.Context, method, path string, body any, headers map[string]string) (map[string]any, error) {
 	var rdr io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -42,6 +46,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (map[str
 	req.Header.Set("content-type", "application/json")
 	if c.Token != "" {
 		req.Header.Set("x-beacon-ingest-token", c.Token)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	hc := c.HTTP
 	if hc == nil {
@@ -119,9 +126,11 @@ type BrowserTask struct {
 	Payload map[string]any `json:"payload"`
 }
 
-// ClaimBrowserTask 领一条浏览器任务（一次一条，串行执行）；nil=暂无。
+// ClaimBrowserTask 领一条浏览器任务（一次一条，串行执行）；只声明 open_and_read 防止误领插件采集任务。
 func (c *Client) ClaimBrowserTask(ctx context.Context) (*BrowserTask, error) {
-	out, err := c.do(ctx, "GET", "/api/ingest/tasks", nil)
+	out, err := c.doWithHeaders(ctx, "GET", "/api/ingest/tasks", nil, map[string]string{
+		"x-beacon-ingest-kinds": "open_and_read",
+	})
 	if err != nil {
 		return nil, err
 	}

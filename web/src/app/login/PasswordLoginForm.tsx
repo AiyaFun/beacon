@@ -36,14 +36,14 @@ export function PasswordLoginForm({ defaultName }: { defaultName?: string }) {
     >
       <div className="field" style={{ margin: 0 }}>
         <div className="field-label">{isEn ? 'Member Name' : '成员名'}</div>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isEn ? 'Admin name filled during setup' : '装机时填的管理员称呼'} autoComplete="username" />
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={isEn ? 'Admin name filled during setup' : '装机时填的管理员称呼'} autoComplete="username" />
       </div>
       <div className="field" style={{ margin: 0 }}>
         <div className="field-label">{isEn ? 'Local Password' : '本机密码'}</div>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={isEn ? 'Password configured in setup wizard' : '装机向导里设的那个密码'} autoComplete="current-password" />
+        <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={isEn ? 'Password configured in setup wizard' : '装机向导里设的那个密码'} autoComplete="current-password" />
       </div>
-      {err && <div className="small" style={{ color: 'var(--red, #b91c1c)' }}>{err}</div>}
-      <button className="btn btn-primary" type="submit" disabled={pending || !name.trim() || !password}>
+      {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
+      <button className="btn-auth-primary" type="submit" disabled={pending || !name.trim() || !password}>
         {pending ? (isEn ? 'Logging in…' : '登录中…') : (isEn ? 'Log in' : '登录')}
       </button>
     </form>

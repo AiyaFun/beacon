@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { useI18n } from '@/lib/i18n';
 import { actSetTenantPlan, actSuspendTenant, actResumeTenant, actSetPlatformAdmin } from './actions';
 import { ASSIGNABLE_PLANS } from './plans';
@@ -192,38 +192,50 @@ export function TenantRow({
 
       {suspendOpen && (
         <Overlay label={isEn ? 'Suspend Workspace' : '封禁工作区'} onClose={() => setSuspendOpen(false)} closable={!pending}>
-          <div className="card" style={{ width: 420, maxWidth: '92vw', padding: 24 }}>
-            <h3 style={{ margin: '0 0 8px' }}>{isEn ? `Suspend "${tenant.name}"` : `封禁「${tenant.name}」`}</h3>
-            <p className="small muted" style={{ marginTop: 0 }}>
-              {isEn
+          <DialogCard
+            size="sm"
+            title={isEn ? `Suspend "${tenant.name}"` : `封禁「${tenant.name}」`}
+            subtitle={
+              isEn
                 ? 'Once suspended, all members cannot log in and active sessions expire immediately. All data is preserved and restored upon resumption.'
-                : '封禁后该工作区所有成员立即无法登录，已登录的下一次点击即失效。数据全部保留，解封即恢复。'}
-            </p>
-            <textarea
-              className="textarea"
-              rows={3}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder={isEn ? 'Suspension reason (displayed directly to users in this workspace)' : '封禁原因（会原样展示给该工作区的用户，请写人话）'}
-              style={{ width: '100%', marginBottom: 12 }}
-            />
-            <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn btn-sm" disabled={pending} onClick={() => setSuspendOpen(false)}>{isEn ? 'Cancel' : '取消'}</button>
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={pending || !reason.trim()}
-                onClick={() =>
-                  run(async () => {
-                    const r = await actSuspendTenant(tenant.id, reason);
-                    if (r.ok) setSuspendOpen(false);
-                    return r;
-                  }, isEn ? 'Suspended' : '已封禁')
-                }
-              >
-                {isEn ? 'Confirm Suspension' : '确认封禁'}
-              </button>
+                : '封禁后该工作区所有成员立即无法登录，已登录的下一次点击即失效。数据全部保留，解封即恢复。'
+            }
+            onClose={() => setSuspendOpen(false)}
+            closeDisabled={pending}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              <>
+                <button type="button" className="btn btn-sm" disabled={pending} onClick={() => setSuspendOpen(false)}>
+                  {isEn ? 'Cancel' : '取消'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={pending || !reason.trim()}
+                  onClick={() =>
+                    run(async () => {
+                      const r = await actSuspendTenant(tenant.id, reason);
+                      if (r.ok) setSuspendOpen(false);
+                      return r;
+                    }, isEn ? 'Suspended' : '已封禁')
+                  }
+                >
+                  {isEn ? 'Confirm Suspension' : '确认封禁'}
+                </button>
+              </>
+            }
+          >
+            <div>
+              <label className="field-label">{isEn ? 'Suspension Reason' : '封禁原因'}</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder={isEn ? 'Suspension reason (displayed directly to users in this workspace)' : '封禁原因（会原样展示给该工作区的用户，请写人话）'}
+              />
             </div>
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </div>

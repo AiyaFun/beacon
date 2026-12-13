@@ -1,10 +1,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { LEGAL_VERSION } from '@/lib/legal';
+import { PublicHeader } from '@/components/PublicHeader';
 
 export default function PaymentView() {
   return (
-    <article className="legal-article" style={{ maxWidth: 860, margin: '0 auto', padding: '32px 16px 80px' }}>
+    <div className="public-page">
+      <PublicHeader />
+      <main className="legal-shell">
+        <article className="card legal-card legal-article">
       <h1>付款与服务订阅协议</h1>
       <p className="small muted">版本 {LEGAL_VERSION} · 生效日期 2026 年 7 月 1 日</p>
 
@@ -65,6 +69,8 @@ export default function PaymentView() {
         <span style={{ margin: '0 8px', color: 'var(--muted, #94a3b8)' }}>·</span>
         <Link href="/legal/data-request">被监控账号移除申请 →</Link>
       </div>
-    </article>
+        </article>
+      </main>
+    </div>
   );
 }

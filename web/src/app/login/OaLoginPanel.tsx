@@ -33,14 +33,8 @@ export async function OaLoginPanel({ err, webAuth }: { err?: string; webAuth?: b
   return (
     <div>
       {err ? (
-        <div
-          className="small"
-          style={{
-            background: '#fef2f2', color: '#b91c1c', padding: '10px 14px',
-            borderRadius: 8, marginBottom: 20, fontSize: 13, lineHeight: 1.7,
-          }}
-        >
-          {err}
+        <div className="banner error" style={{ marginBottom: 20 }}>
+          <span>{err}</span>
         </div>
       ) : null}
 
@@ -48,15 +42,15 @@ export async function OaLoginPanel({ err, webAuth }: { err?: string; webAuth?: b
         <div style={{ marginBottom: 18 }}>
           <PasswordLoginForm defaultName={pwdMembers.length === 1 ? pwdMembers[0].name : undefined} />
           {name && (
-            <div className="small" style={{ margin: '14px 0 0', color: '#94a3b8', textAlign: 'center' }}>
-              {isEn ? `—— Or sign in with ${name} ——` : `—— 或用${name}登录 ——`}
+            <div className="login-divider" style={{ marginTop: 14 }}>
+              <span>{isEn ? `Or sign in with ${name}` : `或用${name}登录`}</span>
             </div>
           )}
         </div>
       )}
 
       {name ? (
-        <ol style={{ lineHeight: 2.1, paddingLeft: 20, color: '#334155', fontSize: 14 }}>
+        <ol style={{ lineHeight: 2.1, paddingLeft: 20, color: 'var(--text)', fontSize: 14 }}>
           <li>
             {isEn
               ? <>Open {name}, <b>DM</b> the Beacon bot in your team</>
@@ -75,22 +69,18 @@ export async function OaLoginPanel({ err, webAuth }: { err?: string; webAuth?: b
         </ol>
       ) : showPassword ? (
         // 没配企业应用但设了密码：上面那个表单就是登录方式，不再吓唬「没有可用的登录方式」
-        <p className="small" style={{ color: '#64748b', lineHeight: 1.8 }}>
+        <p className="small muted" style={{ lineHeight: 1.8 }}>
           {isEn
             ? 'Enterprise app not yet configured. For team usage, configure it in "Settings → Bots & Notifications", then members can DM the bot to log in.'
             : '还没有配置企业应用。团队使用的话，登录后到「设置 → 机器人与通知」配上，成员即可私聊机器人登录。'}
         </p>
       ) : (
-        <div
-          className="small"
-          style={{
-            background: '#fffbeb', color: '#92400e', padding: '12px 14px',
-            borderRadius: 8, fontSize: 13, lineHeight: 1.8,
-          }}
-        >
+        <div className="banner warn">
+          <span>
           {isEn
             ? 'Enterprise app not configured on this instance, no login method currently available. Please use the browser from setup to configure Feishu/DingTalk/WeCom in Settings.'
             : <>这台实例还没有配置企业应用，暂时没有可用的登录方式。<br />请管理员用装机时那个浏览器（登录态还在）打开「设置 → 机器人与通知」把飞书/钉钉/企业微信配上，再到「账号与安全」绑定自己的企业应用账号。</>}
+          </span>
         </div>
       )}
 
@@ -103,7 +93,7 @@ export async function OaLoginPanel({ err, webAuth }: { err?: string; webAuth?: b
         </a>
       ) : null}
 
-      <p style={{ marginTop: 20, fontSize: 13, color: '#64748b', lineHeight: 1.9 }}>
+      <p className="small muted" style={{ marginTop: 20, lineHeight: 1.9 }}>
         {isEn
           ? <>Not a member yet? Ask admin to generate an invite code in &quot;Members &amp; Roles&quot;, then DM the bot &quot;<b>join &lt;invite_code&gt;</b>&quot;.</>
           : <>还不是成员？请管理员在「成员与权限」生成邀请码，然后私聊机器人发「<b>加入 &lt;邀请码&gt;</b>」。</>}

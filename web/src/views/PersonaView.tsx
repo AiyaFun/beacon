@@ -16,6 +16,9 @@ import { VersionHistory, type VersionRow } from '@/app/(app)/persona/VersionHist
 import { AccountManager } from '@/app/(app)/persona/AccountManager';
 import { StyleAnalyzeButton } from '@/app/(app)/persona/StyleAnalyzeButton';
 import { OptimizeMemoryButton } from '@/app/(app)/persona/OptimizeMemoryButton';
+import { StyleCloneCard } from '@/app/(app)/persona/StyleCloneCard';
+import { actUpdateMemory } from '@/app/(app)/persona/actions';
+import { triggerSpaRefresh } from '@/lib/compat/next-navigation';
 import { readPersona, personaCompleteness } from '@/lib/persona';
 import type { FingerprintItem } from '@/lib/style';
 import { MEMORY_TYPES, platformName } from '@/lib/constants';
@@ -40,6 +43,18 @@ export function PersonaView() {
   const refreshVer = useRefreshVersion();
 
   const [data, setData] = useState<any>(null);
+  const [memQuery, setMemQuery] = useState('');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  async function toggleMemoryActive(id: string, content: string, nextActive: boolean) {
+    setTogglingId(id);
+    try {
+      await actUpdateMemory(id, content, nextActive);
+      triggerSpaRefresh();
+    } finally {
+      setTogglingId(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -75,7 +90,9 @@ export function PersonaView() {
   const memoryTypeKeys = Object.keys(MEMORY_TYPES) as MemoryTypeKey[];
   const grouped = new Map<MemoryTypeKey, any[]>();
   for (const k of memoryTypeKeys) grouped.set(k, []);
+  const qLower = memQuery.trim().toLowerCase();
   for (const m of memories) {
+    if (qLower && !String(m.content || '').toLowerCase().includes(qLower)) continue;
     const k = m.type as MemoryTypeKey;
     if (grouped.has(k)) grouped.get(k)!.push(m);
   }
@@ -107,6 +124,7 @@ export function PersonaView() {
               : '这个账号是谁、说话什么味道——推荐与初稿都以它为准',
             node: (
               <>
+                <StyleCloneCard />
                 <Card
                   title={dict.assets.personaTitle}
                   sub={data?.account?.name || session?.memberName}
@@ -249,6 +267,21 @@ export function PersonaView() {
                     <MemoryAddForm />
                   </div>
 
+                  <div className="row-between wrap" style={{ gap: 8, marginBottom: 14, padding: '10px 12px', borderRadius: 8, background: 'var(--surface-2)' }}>
+                    <span className="small muted">
+                      {isEn
+                        ? `🔄 Active Loop: ${activeCount} memories are live-injected into Studio, Multi-Publish & Viral Toolkit. Saving human edits auto-learns new habits.`
+                        : `🔄 闭环已开启：当前 ${activeCount} 条生效记忆正实时注入「AI写稿 · 爆款工具箱 · 多平台改写」；在工坊保存人工改稿时也会自动提炼新偏好。`}
+                    </span>
+                    <input
+                      className="input"
+                      value={memQuery}
+                      onChange={(e) => setMemQuery(e.target.value)}
+                      placeholder={isEn ? 'Filter memories…' : '搜索记忆词条…'}
+                      style={{ maxWidth: 200, fontSize: 12.5 }}
+                    />
+                  </div>
+
                   {memories.length === 0 ? (
                     <Empty
                       icon="🧠"
@@ -308,6 +341,15 @@ export function PersonaView() {
                                           )}
                                         </div>
                                       </div>
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        disabled={togglingId === m.id}
+                                        onClick={() => toggleMemoryActive(m.id, m.content, !m.active)}
+                                        style={{ fontSize: 11.5, padding: '2px 8px' }}
+                                      >
+                                        {m.active ? (isEn ? 'Pause' : '暂停生效') : (isEn ? 'Activate' : '立即启用')}
+                                      </button>
                                     </div>
                                     <MemoryEditor id={m.id} content={m.content} />
                                     <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 10 }}>

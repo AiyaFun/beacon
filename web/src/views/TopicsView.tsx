@@ -61,6 +61,10 @@ export function TopicsView() {
   }, []);
 
   const viewParam = searchParams.get('view');
+  const fromLibrary = searchParams.get('fromLibrary') || '';
+  const fromSource = searchParams.get('source') || '';
+  const incomingTitle = searchParams.get('title') || fromSource || '';
+  const [creatingFromIncoming, setCreatingFromIncoming] = useState(false);
   const activeView = !mounted
     ? (pathname === '/inspiration' ? 'inspiration' : pathname === '/advisor' ? 'advisor' : 'topics')
     : viewParam === 'inspiration' || pathname === '/inspiration'
@@ -607,10 +611,65 @@ export function TopicsView() {
 
       <AcceptedBar />
 
+      {(fromLibrary || fromSource || incomingTitle) && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 14,
+            padding: '12px 16px',
+            background: 'color-mix(in srgb, var(--brand-soft) 35%, var(--surface))',
+            borderColor: 'color-mix(in srgb, var(--brand) 28%, var(--border))',
+            boxShadow: 'none',
+          }}
+        >
+          <div className="row-between wrap" style={{ gap: 12, alignItems: 'center' }}>
+            <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+              <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                <span className="badge badge-brand">
+                  {fromLibrary ? (isEn ? 'From Library' : '来自资料库') : (isEn ? 'From Competitor' : '来自对标爆款')}
+                </span>
+                <b className="small">{incomingTitle || (isEn ? 'Selected source material' : '已带入参考素材')}</b>
+              </div>
+              <span className="small muted">
+                {isEn
+                  ? 'Generate tailored topic ideas from this reference, or jump straight into Studio to draft.'
+                  : '可直接按此方向生成差异化选题，或直接建草稿进入写作台起稿。'}
+              </span>
+            </div>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={creatingFromIncoming}
+                onClick={async () => {
+                  setCreatingFromIncoming(true);
+                  try {
+                    const r = await api.post('/api/app/studio/create-draft', {
+                      mode: 'blank',
+                      title: incomingTitle || '参考选题草稿',
+                    });
+                    if (r && r.ok !== false && (r.draftId || r.id)) {
+                      window.location.href = `/studio?draft=${encodeURIComponent(r.draftId || r.id)}`;
+                    }
+                  } finally {
+                    setCreatingFromIncoming(false);
+                  }
+                }}
+              >
+                {creatingFromIncoming ? (isEn ? 'Creating…' : '建稿中…') : (isEn ? 'Create Draft in Studio →' : '直接建草稿进写作台 →')}
+              </button>
+              <Link href="/topics" className="btn btn-sm btn-ghost">
+                {isEn ? 'Dismiss' : '收起'}
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       {readiness && <SourceReadinessCard report={readiness} />}
 
       {/* 四态分区 Tabs */}
-      <div className="tabs" style={{ marginBottom: 16 }}>
+      <div className="tabs tabs-sub" style={{ marginBottom: 18 }}>
         {TABS.map((t) => {
           const tabName =
             isEn && t.key in dict.topics.tabs
@@ -622,16 +681,20 @@ export function TopicsView() {
               href={`/topics?tab=${t.key}`}
               className={`tab${activeTab === t.key ? ' active' : ''}`}
             >
-              {tabName} ({counts[t.key] ?? 0})
+              {tabName}
+              <span className="badge badge-gray" style={{ marginLeft: 4, fontSize: 10.5, padding: '1px 6px' }}>
+                {counts[t.key] ?? 0}
+              </span>
             </Link>
           );
         })}
       </div>
 
       {loading ? (
-        <p className="muted small" style={{ padding: 24, textAlign: 'center' }}>
-          {isEn ? 'Loading topics...' : '正在加载选题…'}
-        </p>
+        <div className="stack" style={{ gap: 12 }}>
+          <div className="hub-skel-block" style={{ height: 128 }} />
+          <div className="hub-skel-block" style={{ height: 128 }} />
+        </div>
       ) : currentList.length === 0 ? (
         <Empty
           icon="💡"

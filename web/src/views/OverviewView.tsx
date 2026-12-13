@@ -235,94 +235,45 @@ export function OverviewView() {
   const t = OVERVIEW_I18N[lang];
 
   return (
-    <div className="overview-page">
+    <div className="public-page overview-page">
       {/* Sticky Top Header */}
-      <header
-        style={{
-          background: 'transparent',
-          borderBottom: '1px solid var(--border)',
-          padding: '12px 24px',
-        }}
-      >
-        <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #ff6a42, #e54d24)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, color: '#fff', fontWeight: 800 }}>
-              🔥
-            </div>
+      <header className="public-topbar">
+        <div className="public-topbar-inner">
+          <Link href="/" className="public-brand">
+            <span className="public-brand-mark">烽</span>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 16, letterSpacing: '-0.01em' }}>{t.brandName}</div>
-              <div style={{ fontSize: 11, opacity: 0.7 }}>{t.brandTagline}</div>
+              <div style={{ fontWeight: 750, fontSize: 15, lineHeight: 1.2 }}>{t.brandName}</div>
+              <div className="tiny muted">{t.brandTagline}</div>
             </div>
-          </div>
+          </Link>
 
-          <nav style={{ display: 'flex', alignItems: 'center', gap: 18, fontSize: 13, flexWrap: 'wrap' }}>
-            <a href="#appliance" style={{ color: 'inherit', textDecoration: 'none', opacity: 0.85 }}>{t.navAppliance}</a>
-            <a href="#windows" style={{ color: 'inherit', textDecoration: 'none', opacity: 0.85 }}>{t.navWindows}</a>
-            <a href="#mac" style={{ color: 'inherit', textDecoration: 'none', opacity: 0.85 }}>{t.navMac}</a>
-            <a href="#saas" style={{ color: 'inherit', textDecoration: 'none', opacity: 0.85 }}>{t.navSaaS}</a>
-            <a href="#matrix" style={{ color: 'inherit', textDecoration: 'none', opacity: 0.85 }}>{t.navMatrix}</a>
+          <nav className="row wrap" style={{ gap: 16, fontSize: 13 }}>
+            <a href="#appliance" style={{ color: 'var(--text-2)' }}>{t.navAppliance}</a>
+            <a href="#windows" style={{ color: 'var(--text-2)' }}>{t.navWindows}</a>
+            <a href="#mac" style={{ color: 'var(--text-2)' }}>{t.navMac}</a>
+            <a href="#saas" style={{ color: 'var(--text-2)' }}>{t.navSaaS}</a>
+            <a href="#matrix" style={{ color: 'var(--text-2)' }}>{t.navMatrix}</a>
           </nav>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {/* Language Switcher */}
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                background: 'var(--surface-2)',
-                padding: '3px 4px',
-                borderRadius: 20,
-                border: '1px solid var(--border)',
-              }}
-            >
+          <div className="row" style={{ gap: 10 }}>
+            <div className="lang-switch" role="group" aria-label="Switch Language">
               <button
                 type="button"
+                className={`lang-switch-btn${lang === 'zh' ? ' active' : ''}`}
                 onClick={() => switchLang('zh')}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 12,
-                  fontWeight: lang === 'zh' ? 600 : 400,
-                  borderRadius: 16,
-                  border: 0,
-                  cursor: 'pointer',
-                  background: lang === 'zh' ? 'var(--brand-ink)' : 'transparent',
-                  color: lang === 'zh' ? '#fff' : 'var(--text-2)',
-                  transition: 'all 0.18s ease',
-                }}
               >
                 中文
               </button>
               <button
                 type="button"
+                className={`lang-switch-btn${lang === 'en' ? ' active' : ''}`}
                 onClick={() => switchLang('en')}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 12,
-                  fontWeight: lang === 'en' ? 600 : 400,
-                  borderRadius: 16,
-                  border: 0,
-                  cursor: 'pointer',
-                  background: lang === 'en' ? 'var(--brand-ink)' : 'transparent',
-                  color: lang === 'en' ? '#fff' : 'var(--text-2)',
-                  transition: 'all 0.18s ease',
-                }}
               >
-                English
+                EN
               </button>
             </div>
 
-            <Link
-              href="/login"
-              style={{
-                background: 'var(--brand-ink)',
-                color: '#fff',
-                padding: '6px 14px',
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: 600,
-                textDecoration: 'none',
-              }}
-            >
+            <Link href="/login" className="btn btn-sm btn-primary">
               {t.launchApp}
             </Link>
           </div>
@@ -331,9 +282,9 @@ export function OverviewView() {
 
       {/* Hero Section */}
       <section style={{ maxWidth: 1160, margin: '0 auto', padding: '64px 20px 48px', textAlign: 'center' }}>
-        <div style={{ display: 'inline-block', padding: '4px 14px', borderRadius: 20, background: 'rgba(255, 106, 66, 0.15)', color: 'var(--brand-ink)', fontSize: 12, fontWeight: 600, marginBottom: 18, border: '1px solid rgba(255, 106, 66, 0.3)' }}>
+        <span className="badge badge-brand" style={{ marginBottom: 18 }}>
           {t.heroBadge}
-        </div>
+        </span>
         <h1 style={{ fontSize: 'clamp(28px, 4.5vw, 48px)', fontWeight: 800, lineHeight: 1.25, margin: '0 0 20px', letterSpacing: '-0.02em' }}>
           {t.heroTitle}
         </h1>
@@ -341,49 +292,14 @@ export function OverviewView() {
           {t.heroDesc}
         </p>
 
-        <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Link
-            href="/desktop"
-            style={{
-              background: 'var(--brand-ink)',
-              color: '#fff',
-              padding: '12px 24px',
-              borderRadius: 10,
-              fontSize: 15,
-              fontWeight: 600,
-              textDecoration: 'none',
-              boxShadow: '0 4px 18px rgba(255, 106, 66, 0.35)',
-            }}
-          >
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+          <Link href="/desktop" className="btn btn-primary" style={{ padding: '10px 22px', fontSize: 14.5 }}>
             {t.ctaGetDesktop}
           </Link>
-          <a
-            href="#appliance"
-            style={{
-              background: 'var(--surface-2)',
-              color: 'var(--text)',
-              padding: '12px 22px',
-              borderRadius: 10,
-              fontSize: 15,
-              fontWeight: 600,
-              textDecoration: 'none',
-              border: '1px solid var(--border)',
-            }}
-          >
+          <a href="#appliance" className="btn" style={{ padding: '10px 22px', fontSize: 14.5 }}>
             {t.ctaDeployAppliance}
           </a>
-          <Link
-            href="/hotlists"
-            style={{
-              color: 'var(--accent)',
-              padding: '12px 18px',
-              fontSize: 15,
-              fontWeight: 600,
-              textDecoration: 'none',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
+          <Link href="/hotlists" className="btn btn-ghost" style={{ padding: '10px 18px', fontSize: 14.5, color: 'var(--brand-ink)' }}>
             {t.ctaTryWeb}
           </Link>
         </div>
@@ -477,29 +393,31 @@ export function OverviewView() {
           <p style={{ opacity: 0.7, fontSize: 13, margin: 0 }}>{t.matrixSub}</p>
         </div>
 
-        <div style={{ overflowX: 'auto', background: 'var(--surface)', borderRadius: 16, border: '1px solid var(--border)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-                <th style={{ padding: '14px 18px', minWidth: 220 }}>{t.thTask}</th>
-                <th style={{ padding: '14px 14px', minWidth: 140 }}>{t.thAppliance}</th>
-                <th style={{ padding: '14px 14px', minWidth: 150 }}>{t.thDesktop}</th>
-                <th style={{ padding: '14px 14px', minWidth: 130 }}>{t.thSaaS}</th>
-                <th style={{ padding: '14px 14px', minWidth: 120 }}>{t.thExt}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {t.matrixRows.map((row, idx) => (
-                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={{ padding: '12px 18px', fontWeight: 600 }}>{row[0]}</td>
-                  <td style={{ padding: '12px 14px', opacity: 0.9 }}>{row[1]}</td>
-                  <td style={{ padding: '12px 14px', opacity: 0.9 }}>{row[2]}</td>
-                  <td style={{ padding: '12px 14px', opacity: 0.9 }}>{row[3]}</td>
-                  <td style={{ padding: '12px 14px', opacity: 0.9 }}>{row[4]}</td>
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th style={{ minWidth: 220 }}>{t.thTask}</th>
+                  <th style={{ minWidth: 140 }}>{t.thAppliance}</th>
+                  <th style={{ minWidth: 150 }}>{t.thDesktop}</th>
+                  <th style={{ minWidth: 130 }}>{t.thSaaS}</th>
+                  <th style={{ minWidth: 120 }}>{t.thExt}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {t.matrixRows.map((row, idx) => (
+                  <tr key={idx}>
+                    <td style={{ fontWeight: 600 }}>{row[0]}</td>
+                    <td>{row[1]}</td>
+                    <td>{row[2]}</td>
+                    <td>{row[3]}</td>
+                    <td>{row[4]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 

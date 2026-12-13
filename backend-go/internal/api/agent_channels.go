@@ -8,17 +8,15 @@ package api
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"strings"
-	"time"
 
 	"iyunci.cn/beacon/internal/agenttools"
 	"iyunci.cn/beacon/internal/executor"
 	"iyunci.cn/beacon/internal/llm"
 	"iyunci.cn/beacon/internal/store"
+	"iyunci.cn/beacon/internal/webfetch"
 )
 
 func (a *App) assembleAgentChannels(backend *agenttools.Backend, p *store.APIPrincipal) {
@@ -73,23 +71,50 @@ func (a *App) assembleAgentChannels(backend *agenttools.Backend, p *store.APIPri
 			return agenttools.Result{OK: true, Summary: "已排队（任务 " + id + "），等执行器领走", Data: map[string]any{"taskId": id, "status": "pending"}}, nil
 		}
 	}
-	// clip_url：真抓取（限 https、2MB、15s）+ 有 LLM 时摘要
+	// clip_url：经 webfetch.SafeFetch 防 SSRF 真抓取 + 有 LLM 时摘要 + 落库 InspirationItem
 	backend.ClipURL = func(c context.Context, tc agenttools.Context, rawURL string) (agenttools.Result, error) {
 		text, finalURL, err := fetchURLText(c, rawURL)
 		if err != nil {
 			return agenttools.Result{OK: false, Summary: err.Error()}, nil
 		}
+		summary := ""
 		if backend.LLMComplete != nil {
-			sum, serr := backend.LLMComplete(c, tc, "你是剪藏摘要助手。用 3 句中文概括正文要点，不编造。", text)
-			if serr == nil && sum != "" {
-				return agenttools.Result{OK: true, Summary: sum, Data: map[string]any{"url": finalURL, "chars": len([]rune(text))}}, nil
+			if sum, serr := backend.LLMComplete(c, tc, "你是剪藏摘要助手。用 3 句中文概括正文要点，不编造。", text); serr == nil && sum != "" {
+				summary = sum
 			}
 		}
-		excerpt := text
-		if rr := []rune(excerpt); len(rr) > 800 {
-			excerpt = string(rr[:800])
+		if summary == "" {
+			excerpt := text
+			if rr := []rune(excerpt); len(rr) > 800 {
+				excerpt = string(rr[:800])
+			}
+			summary = excerpt
 		}
-		return agenttools.Result{OK: true, Summary: excerpt, Data: map[string]any{"url": finalURL, "chars": len([]rune(text))}}, nil
+		var clipID string
+		if ms, ok := a.Store.(store.MediaPagesStore); ok && tc.WorkspaceID != "" {
+			title := truncRunes(summary, 48)
+			if title == "" {
+				title = finalURL
+			}
+			u := finalURL
+			sumPtr := truncRunes(summary, 300)
+			if id, _, cerr := ms.ClipUpsert(c, store.ClipUpsertInput{
+				WorkspaceID: tc.WorkspaceID,
+				Title:       title,
+				URL:         &u,
+				Platform:    platformOfLink(finalURL).Key,
+				Content:     truncRunes(text, clipMaxStoreChars),
+				Summary:     &sumPtr,
+				PointsJSON:  "[]",
+			}); cerr == nil {
+				clipID = id
+			}
+		}
+		data := map[string]any{"url": finalURL, "chars": len([]rune(text))}
+		if clipID != "" {
+			data["clipId"] = clipID
+		}
+		return agenttools.Result{OK: true, Summary: summary, Data: data}, nil
 	}
 	// generate_image：env 出图渠道或租户豆包 BYOK（与 imageEngineFor 同口径，不经 HTTP 响应对象）
 	backend.ImageGen = func(c context.Context, tc agenttools.Context, prompt string) (agenttools.Result, error) {
@@ -126,49 +151,34 @@ func (a *App) assembleAgentChannels(backend *agenttools.Backend, p *store.APIPri
 		if err != nil || u.Scheme != "https" || u.Host == "" {
 			return agenttools.Result{OK: false, Summary: "配方来源必须是 https URL"}, nil
 		}
-		req, _ := http.NewRequestWithContext(c, http.MethodGet, u.Scheme+"://"+u.Host+"/robots.txt", nil)
-		cli := &http.Client{Timeout: 10 * time.Second}
-		resp, err := cli.Do(req)
+		robotsPage, err := webfetch.SafeFetch(c, u.Scheme+"://"+u.Host+"/robots.txt", false)
 		if err != nil {
 			return agenttools.Result{OK: false, Summary: "robots.txt 读取失败，无法完成合规核查：" + err.Error()}, nil
 		}
-		defer resp.Body.Close()
-		robots, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<10))
-		if strings.Contains(strings.ToLower(string(robots)), "disallow: /") && !executor.IsReadAllowed(raw) {
+		if strings.Contains(strings.ToLower(robotsPage.Text), "disallow: /") && !executor.IsReadAllowed(raw) {
 			return agenttools.Result{OK: false, Summary: "该站 robots 全站禁止且不在读网页白名单，拒绝建配方"}, nil
 		}
-		return agenttools.Result{OK: true, Summary: "静态合规核查通过（robots 已读 " + resp.Status + "）；配方真跑校准需本机 CDP 执行体，本步不假装已采集", Data: map[string]any{"host": u.Host}}, nil
+		return agenttools.Result{OK: true, Summary: "静态合规核查通过（robots 已读）；配方真跑校准需本机 CDP 执行体，本步不假装已采集", Data: map[string]any{"host": u.Host}}, nil
 	}
 }
 
-// fetchURLText 真抓正文文本（去标签粗清洗；上限 2MB / 15s）。
+// fetchURLText 经 webfetch.SafeFetch 防 SSRF 真抓正文文本（去标签粗清洗；上限 2MB / 10s）。
 func fetchURLText(ctx context.Context, rawURL string) (string, string, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return "", "", fmt.Errorf("只支持 https 网址")
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	req.Header.Set("User-Agent", "BeaconGo/1.0")
-	cli := &http.Client{Timeout: 15 * time.Second}
-	resp, err := cli.Do(req)
-	if err != nil {
-		return "", "", fmt.Errorf("抓取失败：%w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return "", "", fmt.Errorf("抓取返回 %s", resp.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	page, err := webfetch.SafeFetch(ctx, u.String(), true)
 	if err != nil {
 		return "", "", err
 	}
-	text := stripHTML(string(b))
+	text := stripHTML(page.Text)
 	if len([]rune(text)) > 12000 {
 		text = string([]rune(text)[:12000])
 	}
 	finalURL := u.String()
-	if resp.Request != nil && resp.Request.URL != nil {
-		finalURL = resp.Request.URL.String()
+	if page.FinalURL != nil {
+		finalURL = page.FinalURL.String()
 	}
 	return text, finalURL, nil
 }

@@ -65,13 +65,20 @@ export function HubHeader({
   const displayTitle = typeof title === 'string' && lang === 'en' ? (HUB_TITLES_EN[title] ?? title) : title;
 
   return (
-    <header className="hub-head" title={hint}>
-      <h1 className="hub-head-title">{displayTitle}</h1>
-      {tabs}
-      <div className="hub-head-right">
-        {meta}
-        {action}
+    <header className="hub-head">
+      <div className="hub-head-top">
+        <div className="hub-head-main">
+          <h1 className="hub-head-title">{displayTitle}</h1>
+          {tabs}
+        </div>
+        {(meta || action) && (
+          <div className="hub-head-right">
+            {meta}
+            {action}
+          </div>
+        )}
       </div>
+      {hint && <p className="hub-head-desc">{hint}</p>}
     </header>
   );
 }

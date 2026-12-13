@@ -74,6 +74,7 @@ func (a *App) draftStream(w http.ResponseWriter, r *http.Request, _ map[string]s
 	var body struct {
 		DraftID *string `json:"draftId"`
 		TopicID *string `json:"topicId"`
+		Angle   string  `json:"angle"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	upstream, ready := a.llmGatewayFor(r.Context(), s)
@@ -149,7 +150,23 @@ func (a *App) draftStream(w http.ResponseWriter, r *http.Request, _ map[string]s
 			}
 		}
 	}
-	target := studio.DraftTarget{Persona: persona, Platform: platform, Topic: dtopic}
+	topicTitle := ""
+	topicAngle := strings.TrimSpace(body.Angle)
+	if topic != nil {
+		topicTitle = topic.Title
+		if topicAngle == "" {
+			topicAngle = topic.Angle
+		}
+	} else if draft != nil {
+		topicTitle = draft.Title
+	}
+	target := studio.DraftTarget{
+		Persona:    persona,
+		Platform:   platform,
+		Topic:      dtopic,
+		TopicTitle: topicTitle,
+		TopicAngle: topicAngle,
+	}
 	selText := ""
 	if topic != nil {
 		selText = studio.BuildSelectionText(dtopic, opinion)
@@ -323,9 +340,23 @@ func (a *App) coverGenerate(w http.ResponseWriter, r *http.Request, _ map[string
 			}
 		}
 	}
-	_ = accountCtx // 指令渲染上下文（FALLBACK 模板子集）；风格表未迁传空风格名。
+	_ = accountCtx
+	styleName, styleDesc := studio.CoverStyleFor(body.StyleKey)
+	customStyleName, customStyleDesc := "", ""
+	if strings.TrimSpace(body.StyleKey) != "" {
+		if presets, err := ss.StyleList(ctx, s.WorkspaceID); err == nil {
+			for _, p := range presets {
+				if p.ID == body.StyleKey || p.Name == body.StyleKey {
+					customStyleName, customStyleDesc = p.Name, p.Description
+					break
+				}
+			}
+		}
+	}
 	prompt := studio.BuildCoverPrompt(studio.BuildCoverPromptInput{
-		Spec: spec, Meta: meta, FontKey: body.FontKey, Extra: body.ExtraText,
+		Spec: spec, Meta: meta, StyleName: styleName, StyleDesc: styleDesc,
+		CustomStyleName: customStyleName, CustomStyleDesc: customStyleDesc,
+		FontKey: body.FontKey, Extra: body.ExtraText,
 		SubjectCount: len(subjects), BackgroundCount: len(refs),
 		HasReference: len(refs) > 0 || len(subjects) > 0, Textless: body.Textless,
 	})
@@ -340,9 +371,24 @@ func (a *App) coverGenerate(w http.ResponseWriter, r *http.Request, _ map[string
 		return
 	}
 	tagged, mime, _ := a.tagImageAIGC(s.TenantID, "cover", img)
+	assetID := ""
+	metaBytes, _ := json.Marshal(map[string]any{
+		"styleKey": body.StyleKey, "specKey": spec.Key, "fontKey": body.FontKey,
+		"mainTitle": meta.MainTitle, "subTitle": meta.SubTitle, "model": model,
+	})
+	accID := s.AccountID
+	dID := draft.ID
+	lbl := truncRunes(meta.MainTitle, 40)
+	if id, merr := ss.MediaCreate(ctx, store.MediaCreateRec{
+		WorkspaceID: s.WorkspaceID, AccountID: &accID, DraftID: &dID,
+		Kind: "cover", Mime: mime, Data: tagged, Size: len(tagged),
+		Label: &lbl, Meta: string(metaBytes),
+	}); merr == nil {
+		assetID = id
+	}
 	sw.event("done", map[string]any{
 		"ok": true, "images": []string{fmt.Sprintf("data:%s;base64,%s", mime, b64(tagged))},
-		"meta": meta, "metaFromUser": metaFromUser,
+		"assetId": assetID, "meta": meta, "metaFromUser": metaFromUser,
 		"spec":     map[string]any{"key": spec.Key, "label": spec.Label, "aspect": spec.Ratio, "fileStem": spec.FileStem},
 		"styleKey": body.StyleKey, "mocked": model == "fake", "model": model, "draftId": draft.ID,
 	})

@@ -3,8 +3,8 @@
   "version": "1.2.21",
   "zip": "/downloads/beacon-collector-1.2.21.zip",
   "latest": "/downloads/beacon-collector-latest.zip",
-  "bytes": 1120700,
-  "sizeKB": 1094,
-  "sha256": "9dd98379022d06e0e7057db40e70f7aba3947a9ccd8f5712796b68739f167676",
+  "bytes": 1136313,
+  "sizeKB": 1110,
+  "sha256": "a0d4f7624daff2fe6fe7e34a0559a2204ba5f644a7418cf885f3662e1becaeb8",
   "builtAtNote": "构建时间见文件 mtime（脚本不写死时间戳，保证可复现构建）"
 }

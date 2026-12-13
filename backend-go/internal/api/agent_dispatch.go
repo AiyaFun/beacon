@@ -26,6 +26,47 @@ func sessionPrincipal(s *store.Session) *store.APIPrincipal {
 	}
 }
 
+type parsedAgentConfig struct {
+	SystemPrompt    string   `json:"systemPrompt"`
+	Tools           []string `json:"tools"`
+	CallBudget      int      `json:"callBudget"`
+	DefaultAuthMode string   `json:"defaultAuthMode"`
+}
+
+func parseTemplateAgentConfig(raw *string, fallbackName, fallbackPersona string) (sysPrompt, allowlistJSON string, budget int, defaultAuth string) {
+	sysPrompt = "你是烽火台的运营智能体。用工具把交代的事做完，最后用简短中文汇报结果；做不到就如实说，不要编造执行结果。"
+	allowlistJSON = "[]"
+	budget = agent.BudgetForPlan("")
+	if fallbackName != "" {
+		sysPrompt = "你是「" + fallbackName + "」。"
+		if strings.TrimSpace(fallbackPersona) != "" {
+			sysPrompt += "\n" + strings.TrimSpace(fallbackPersona)
+		}
+	}
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return
+	}
+	var cfg parsedAgentConfig
+	if err := json.Unmarshal([]byte(*raw), &cfg); err != nil {
+		return
+	}
+	if strings.TrimSpace(cfg.SystemPrompt) != "" {
+		sysPrompt = strings.TrimSpace(cfg.SystemPrompt)
+	}
+	if len(cfg.Tools) > 0 {
+		if b, err := json.Marshal(cfg.Tools); err == nil {
+			allowlistJSON = string(b)
+		}
+	}
+	if cfg.CallBudget > 0 && cfg.CallBudget <= 100 {
+		budget = cfg.CallBudget
+	}
+	if cfg.DefaultAuthMode != "" {
+		defaultAuth = cfg.DefaultAuthMode
+	}
+	return
+}
+
 // dispatchPresetRun 派一条预设任务，返回 runID 或 TS 原文案错误。
 func (a *App) dispatchPresetRun(ctx context.Context, p *store.APIPrincipal, presetID, origin, goalOverride string, scheduledAgentID *string) (string, string) {
 	ws, ok := a.Store.(store.WorkflowsStore)
@@ -46,11 +87,13 @@ func (a *App) dispatchPresetRun(ctx context.Context, p *store.APIPrincipal, pres
 	if goal == "" {
 		return "", "这条一键任务没写要做什么"
 	}
+	var tpl *store.WfTemplateRec
 	if preset.AgentTemplateID != nil && *preset.AgentTemplateID != "" {
-		tpl, _ := ws.GetTemplate(ctx, *preset.AgentTemplateID)
-		if tpl == nil || !tpl.Enabled {
+		t, _ := ws.GetTemplate(ctx, *preset.AgentTemplateID)
+		if t == nil || !t.Enabled {
 			return "", "这条一键任务指定的智能体已经不在了，去改一下这张卡"
 		}
+		tpl = t
 	}
 	rs, ok := a.Store.(store.AgentRunStore)
 	if !ok {
@@ -66,16 +109,24 @@ func (a *App) dispatchPresetRun(ctx context.Context, p *store.APIPrincipal, pres
 	if err != nil {
 		return "", err.Error()
 	}
+	sysPrompt, allowlistJSON, callBudget, tplAuth := parseTemplateAgentConfig(nil, "", "")
+	if tpl != nil {
+		sysPrompt, allowlistJSON, callBudget, tplAuth = parseTemplateAgentConfig(tpl.AgentConfig, tpl.Name, tpl.Persona)
+	}
 	authMode := preset.AuthMode
 	if authMode == "" {
-		authMode = "unattended"
+		if tplAuth != "" {
+			authMode = tplAuth
+		} else {
+			authMode = "unattended"
+		}
 	}
 	preauth := preset.PreauthorizedTools
 	if preauth == "" {
 		preauth = "[]"
 	}
 	msgs, _ := json.Marshal([]llm.Message{
-		{Role: "system", Content: "你是烽火台的运营智能体。用工具把交代的事做完，最后用简短中文汇报结果；做不到就如实说，不要编造执行结果。"},
+		{Role: "system", Content: sysPrompt},
 		{Role: "user", Content: goal},
 	})
 	runID := newRunID()
@@ -83,9 +134,9 @@ func (a *App) dispatchPresetRun(ctx context.Context, p *store.APIPrincipal, pres
 		ID: runID, WorkspaceID: p.WorkspaceID, AccountID: p.AccountID, MemberID: p.MemberID,
 		Goal: goal, Status: decision.Status, Messages: string(msgs),
 		AuthMode: authMode, PreauthorizedTools: preauth,
-		CallBudget: agent.BudgetForPlan(""), Origin: origin,
+		CallBudget: callBudget, Origin: origin,
 		AgentTemplateID: preset.AgentTemplateID, ScheduledAgentID: scheduledAgentID,
-		ToolAllowlist: "[]",
+		ToolAllowlist: allowlistJSON,
 	}
 	if err := rs.CreateAgentRun(ctx, rec); err != nil {
 		return "", err.Error()

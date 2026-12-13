@@ -280,7 +280,7 @@ export function AccountManager({ accounts }: { accounts: ManagedAccount[] }) {
       </div>
 
       {result && (
-        <div className="card" style={{ padding: 10, boxShadow: 'none', background: 'var(--surface-2)', borderLeft: '3px solid var(--green)' }}>
+        <div className="card" style={{ padding: 10, boxShadow: 'none', background: 'color-mix(in srgb, var(--green-soft) 50%, var(--surface))', borderColor: 'color-mix(in srgb, var(--green) 30%, var(--border))' }}>
           <div className="row" style={{ gap: 8, alignItems: 'center' }}>
             <span className="small">{result}</span>
             <span className="spacer" />
@@ -301,7 +301,7 @@ export function AccountManager({ accounts }: { accounts: ManagedAccount[] }) {
           <div
             key={g.map((a) => a.id).join('-')}
             className="card"
-            style={{ padding: 10, boxShadow: 'none', background: 'var(--surface-2)', borderLeft: '3px solid var(--amber)' }}
+            style={{ padding: 10, boxShadow: 'none', background: 'color-mix(in srgb, var(--amber-soft) 50%, var(--surface))', borderColor: 'color-mix(in srgb, var(--amber) 30%, var(--border))' }}
           >
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <span className="small">

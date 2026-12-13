@@ -12,6 +12,7 @@ import { NewDraftDialog } from '@/app/(app)/studio/NewDraftDialog';
 import { DraftButton } from '@/app/(app)/studio/DraftButton';
 import { Rewriter } from '@/app/(app)/studio/Rewriter';
 import { AssistPane } from '@/app/(app)/studio/AssistPane';
+import { PublishPlanPanel } from '@/app/(app)/studio/PublishPlanPanel';
 import type { CoverQuota } from '@/app/(app)/studio/CoverStation';
 import { COVER_STYLES } from '@/lib/cover/styles';
 import { platformName, platformColor } from '@/lib/constants';
@@ -121,7 +122,7 @@ export function StudioView() {
   };
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={dict.tabs.makeTitle}
         hint={
@@ -133,9 +134,18 @@ export function StudioView() {
         action={
           <span className="row wrap" style={{ gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
             <NewDraftDialog defaultPlatform={selected?.platform} />
-            <Link href="/publish" className="btn primary">
-              {isEn ? 'Publish' : '去发布'}
-            </Link>
+            {selected?.id && (
+              <Link href={`/compliance?draft=${encodeURIComponent(selected.id)}`} className="btn btn-sm">
+                {isEn ? 'Compliance' : '查红线'}
+              </Link>
+            )}
+            {selected?.id ? (
+              <PublishPlanPanel draftId={selected.id} />
+            ) : (
+              <Link href="/publish" className="btn btn-sm btn-primary">
+                {isEn ? 'Publish' : '去发布'}
+              </Link>
+            )}
           </span>
         }
       />
@@ -144,11 +154,10 @@ export function StudioView() {
         <div
           className="card"
           style={{
-            marginBottom: 12,
             padding: '10px 16px',
-            background: 'var(--surface-2)',
+            background: 'color-mix(in srgb, var(--brand-soft) 35%, var(--surface))',
             boxShadow: 'none',
-            borderLeft: '3px solid var(--brand)',
+            borderColor: 'color-mix(in srgb, var(--brand) 25%, var(--border))',
           }}
         >
           <div className="row-between wrap" style={{ gap: 12, alignItems: 'center' }}>
@@ -210,26 +219,26 @@ export function StudioView() {
           platform={selected?.platform}
           draftTitle={selected?.title}
           hasContent={Boolean(latest?.content?.trim())}
-          personaText=""
-          defaultStyleKey={undefined}
-          defaultFontKey={undefined}
+          personaText={data?.personaText || ''}
+          defaultStyleKey={data?.defaultStyleKey}
+          defaultFontKey={data?.defaultFontKey}
           coverQuota={coverQuota}
-          coverLibrary={[]}
-          draftCovers={[]}
+          coverLibrary={Array.isArray(data?.coverLibrary) ? data.coverLibrary : []}
+          draftCovers={Array.isArray(data?.draftCovers) ? data.draftCovers : []}
           coverAssetId={selected?.coverAssetId ?? null}
           stylePresets={stylePresets}
           family={family}
-          familyCoverCounts={{}}
-          wechatAiHint={false}
+          familyCoverCounts={data?.familyCoverCounts || {}}
+          wechatAiHint={Boolean(data?.wechatAiHint)}
           draftSessionCount={advisor.sessions ?? 0}
           draftAdoptedCount={advisor.adopted ?? 0}
           skills={skills}
           materials={materials}
-          draftIllustrations={[]}
+          draftIllustrations={Array.isArray(data?.draftIllustrations) ? data.draftIllustrations : []}
           illustrationStyles={COVER_STYLES.map((st) => ({ key: st.key, name: st.name, hint: st.hint }))}
         />
       </div>
-    </>
+    </div>
   );
 }
 

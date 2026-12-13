@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"iyunci.cn/beacon/internal/httpx"
+	"iyunci.cn/beacon/internal/platform"
 	"iyunci.cn/beacon/internal/store"
 )
 
@@ -55,7 +56,203 @@ func (a *App) platformLoginRedirect(w http.ResponseWriter, r *http.Request, _ ma
 	}
 
 	authURL := fmtAuthorizeURL(a.Platform.Issuer(), a.Platform.AppID(), redirectURI, challenge, state)
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("provider")), "wechat") {
+		if u, err := url.Parse(authURL); err == nil {
+			ret := u.Path
+			if u.RawQuery != "" {
+				ret += "?" + u.RawQuery
+			}
+			authURL = strings.TrimRight(a.Platform.Issuer(), "/") + "/v1/oauth/wechat/start?return=" + url.QueryEscape(ret)
+		}
+	}
 	redirectTo(w, authURL)
+}
+
+func parsePlatformAccount(raw string) (kind, normalized string, errMsg string) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", "", "请输入手机号或邮箱"
+	}
+	if strings.Contains(v, "@") {
+		e := strings.ToLower(v)
+		parts := strings.Split(e, "@")
+		if len(parts) != 2 || parts[0] == "" || !strings.Contains(parts[1], ".") {
+			return "", "", "请输入正确的邮箱地址"
+		}
+		return "email", e, ""
+	}
+	// 手机号：去掉空格与横杠；保留开头的 +
+	var b strings.Builder
+	for i, ch := range v {
+		if ch == ' ' || ch == '-' {
+			continue
+		}
+		if ch == '+' && i == 0 {
+			b.WriteRune(ch)
+			continue
+		}
+		if ch >= '0' && ch <= '9' {
+			b.WriteRune(ch)
+		}
+	}
+	p := b.String()
+	if len(p) < 7 {
+		return "", "", "请输入正确的手机号或邮箱"
+	}
+	return "phone", p, ""
+}
+
+func clientIPFromRequest(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if i := strings.IndexByte(xff, ','); i >= 0 {
+			xff = xff[:i]
+		}
+		return strings.TrimSpace(xff)
+	}
+	if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
+		return xr
+	}
+	return ""
+}
+
+// platformSendCode 代理调用云磁统一账号中心发送手机短信或邮箱验证码（原生内嵌登录用）
+// POST /api/app/auth/platform-send-code
+func (a *App) platformSendCode(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+	if a.Platform == nil {
+		httpx.JSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "账号服务未就绪"})
+		return
+	}
+	var req struct {
+		Account string `json:"account"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请求格式错误"})
+		return
+	}
+	kind, account, errMsg := parsePlatformAccount(req.Account)
+	if errMsg != "" {
+		httpx.JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": errMsg})
+		return
+	}
+
+	devCode, err := a.Platform.SendLoginCode(r.Context(), kind, account, clientIPFromRequest(r))
+	if err != nil {
+		var apiErr *platform.APIError
+		if errors.As(err, &apiErr) {
+			status := apiErr.Status
+			if status < 400 || status >= 600 {
+				status = http.StatusBadRequest
+			}
+			httpx.JSON(w, status, map[string]any{"ok": false, "error": apiErr.Error(), "reason": apiErr.Reason})
+			return
+		}
+		if a.Log != nil {
+			a.Log.Error("[platform-auth] send code failed", "kind", kind, "err", err)
+		}
+		httpx.JSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "发送验证码失败，请稍后重试"})
+		return
+	}
+	out := map[string]any{"ok": true, "kind": kind}
+	if devCode != "" {
+		out["devCode"] = devCode
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+// platformVerifyCode 代理调用云磁统一账号中心校验验证码，并直接签发烽火台会话（原生内嵌登录用）
+// POST /api/app/auth/platform-verify-code
+func (a *App) platformVerifyCode(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+	if a.Platform == nil {
+		httpx.JSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "账号服务未就绪"})
+		return
+	}
+	var req struct {
+		Account string `json:"account"`
+		Code    string `json:"code"`
+		Consent bool   `json:"consent"`
+		Next    string `json:"next"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请求格式错误"})
+		return
+	}
+	if !req.Consent {
+		httpx.JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请先阅读并同意隐私政策与服务条款"})
+		return
+	}
+	kind, account, errMsg := parsePlatformAccount(req.Account)
+	if errMsg != "" {
+		httpx.JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": errMsg})
+		return
+	}
+	code := strings.TrimSpace(req.Code)
+	if len(code) < 4 {
+		httpx.JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请输入验证码"})
+		return
+	}
+
+	tokens, err := a.Platform.LoginWithCode(r.Context(), kind, account, code, r.UserAgent(), clientIPFromRequest(r))
+	if err != nil {
+		var apiErr *platform.APIError
+		if errors.As(err, &apiErr) {
+			status := apiErr.Status
+			if status < 400 || status >= 600 {
+				status = http.StatusBadRequest
+			}
+			httpx.JSON(w, status, map[string]any{"ok": false, "error": apiErr.Error(), "reason": apiErr.Reason})
+			return
+		}
+		if a.Log != nil {
+			a.Log.Error("[platform-auth] verify code failed", "kind", kind, "err", err)
+		}
+		httpx.JSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "登录失败，请稍后重试"})
+		return
+	}
+
+	member, err := a.resolveOrCreateMemberByToken(r.Context(), tokens.AccessToken)
+	if err != nil {
+		if a.Log != nil {
+			a.Log.Error("[platform-auth] member resolve failed", "err", err)
+		}
+		httpx.JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "初始化账号失败，请重试"})
+		return
+	}
+
+	as, ok := a.Store.(store.AuthIssueStore)
+	if !ok {
+		httpx.JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "存储层未就绪"})
+		return
+	}
+	sessToken, err := as.CreateAuthSession(r.Context(), member.ID, r.UserAgent(), store.SessionTTL)
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "签发会话失败"})
+		return
+	}
+
+	a.setSessionCookie(w, sessToken)
+
+	maxAge := tokens.ExpiresIn
+	if maxAge <= 0 {
+		maxAge = 86400 * 30
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "beacon_platform_token",
+		Value:    tokens.AccessToken,
+		Path:     "/",
+		MaxAge:   maxAge,
+		Secure:   a.Cfg.IsProd(),
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	dest := "/"
+	if strings.HasPrefix(req.Next, "/") && !strings.HasPrefix(req.Next, "//") {
+		dest = req.Next
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"redirectTo": dest,
+		"member":     member,
+	})
 }
 
 func fmtAuthorizeURL(issuer, appID, redirectURI, challenge, state string) string {

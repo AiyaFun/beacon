@@ -7,7 +7,7 @@ import { PlanCreator, PlanTasks, type PlanView } from './PlanTasks';
 import { useI18n } from '@/lib/i18n';
 import { Icon } from '@/components/icons';
 import { platformName } from '@/lib/constants';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 
 // 发布中心页面上的两块交互：进行中的计划、给某篇稿子新建计划。
 //
@@ -157,10 +157,22 @@ export function PublishKanban({
   const isEn = lang === 'en';
   const [showNewPlan, setShowNewPlan] = useState(false);
 
+  const PLATFORM_BACKEND_URL: Record<string, string> = {
+    wechat: 'https://mp.weixin.qq.com',
+    xiaohongshu: 'https://creator.xiaohongshu.com/publish/publish',
+    douyin: 'https://creator.douyin.com/creator-micro/content/upload',
+    bilibili: 'https://member.bilibili.com/platform/upload/video/frame',
+    shipinhao: 'https://channels.weixin.qq.com/platform/post/create',
+    zhihu: 'https://zhuanlan.zhihu.com/write',
+    toutiao: 'https://mp.toutiao.com/profile_v4/graphic/publish',
+    baijiahao: 'https://baijiahao.baidu.com/builder/rc/edit',
+    kuaishou: 'https://cp.kuaishou.com/article/publish/video',
+  };
+
   const waitingTasks = plans.flatMap((p) =>
     p.tasks
       .filter((t) => t.status === 'filled' || t.status === 'submitted')
-      .map((t) => ({ ...t, draftTitle: p.draftTitle, planId: p.id }))
+      .map((t) => ({ ...t, draftTitle: p.draftTitle, planId: p.id, draftId: (p as any).draftId || '' }))
   );
 
   return (
@@ -240,14 +252,14 @@ export function PublishKanban({
                   </div>
                   <div className="publish-actions">
                     <a
-                      href={t.platform === 'wechat' ? 'https://mp.weixin.qq.com' : '#'}
-                      target="_blank"
-                      rel="noreferrer"
+                      href={PLATFORM_BACKEND_URL[t.platform] || '/publish'}
+                      target={PLATFORM_BACKEND_URL[t.platform] ? '_blank' : undefined}
+                      rel={PLATFORM_BACKEND_URL[t.platform] ? 'noreferrer' : undefined}
                       className="btn small primary"
                     >
                       {isEn ? 'Open Backend' : '打开后台'}
                     </a>
-                    <Link href={`/studio?draft=${t.planId}`} className="btn small">
+                    <Link href={t.draftId ? `/studio?draft=${encodeURIComponent(t.draftId)}` : '/studio'} className="btn small">
                       {isEn ? 'View Content' : '查看内容'}
                     </Link>
                   </div>
@@ -309,25 +321,15 @@ export function PublishKanban({
           onClose={() => setShowNewPlan(false)}
           label={isEn ? 'Create New Publishing Plan' : '新建发布计划'}
         >
-          <div
-            className="surface"
-            style={{
-              maxWidth: 720,
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: 14,
-              padding: 24,
-              border: '1px solid var(--border)',
-            }}
-            onClick={(e) => e.stopPropagation()}
+          <DialogCard
+            size="lg"
+            title={isEn ? 'Create New Publishing Plan' : '新建发布计划'}
+            subtitle={isEn ? 'Select a draft and target platforms to generate multi-platform tasks' : '选择一篇草稿与目标分发渠道，一键生成多平台发布任务'}
+            onClose={() => setShowNewPlan(false)}
+            closeLabel={isEn ? 'Close' : '关闭'}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0 }}>{isEn ? 'Create New Publishing Plan' : '新建发布计划'}</h3>
-              <button className="btn small ghost" onClick={() => setShowNewPlan(false)}>✕</button>
-            </div>
             <NewPlan drafts={drafts} />
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

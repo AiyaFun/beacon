@@ -118,13 +118,19 @@ func (a *App) botsDiagnose(w http.ResponseWriter, r *http.Request, _ map[string]
 	add("平台", botSupported[rec.Provider] != "", rec.Provider)
 	required := map[string][]string{
 		"feishu": {"appId", "appSecret"}, "dingtalk": {"appId", "appSecret"},
-		"wecom": {"corpId", "appSecret", "agentId"}, "wecom_aibot": {"botId", "secret"},
+		"wecom": {"corpId", "appSecret", "agentId"}, "wecom_aibot": {"aibotId", "aibotSecret"},
 	}
 	for _, k := range required[rec.Provider] {
 		v, _ := secs[k].(string)
+		if strings.TrimSpace(v) == "" && k == "aibotId" {
+			v, _ = secs["botId"].(string)
+		}
+		if strings.TrimSpace(v) == "" && k == "aibotSecret" {
+			v, _ = secs["secret"].(string)
+		}
 		add("配置 "+k, strings.TrimSpace(v) != "", map[bool]string{true: "已填", false: "未填"}[strings.TrimSpace(v) != ""])
 	}
-	if rec.Provider == "wecom_aibot" {
+	if rec.Provider == "wechat" {
 		_, hasTok := secs["ilinkBotToken"]
 		add("微信绑定", hasTok, "ilink 绑定态见 ilink/status")
 	}

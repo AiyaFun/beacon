@@ -4,7 +4,7 @@ import { useCallback, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actRefundOrder, actRefundPreview } from './actions';
 import { goBillingPost } from './go-api';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { useI18n } from '@/lib/i18n';
 
 // 自助退款：点「申请退款」→ 弹窗先拉预览（能退多少、已用几天）→ 确认后发起。
@@ -95,16 +95,38 @@ export function RefundButton({ outTradeNo, amountFen }: { outTradeNo: string; am
           提交中（pending）不允许关闭：退款是一次性动作，中途关掉会让用户以为没发出去。 */}
       {open && (
         <Overlay onClose={close} label={modalTitle} closable={!pending}>
-          <div className="card" style={{ maxWidth: 420, width: '100%' }}>
-            <div className="row-between" style={{ marginBottom: 12 }}>
-              <div className="card-title">
-                {modalTitle} <span className="card-sub mono">{outTradeNo}</span>
-              </div>
-              <button className="btn btn-sm" onClick={close}>{lang === 'en' ? 'Close' : '关闭'}</button>
-            </div>
-
+          <DialogCard
+            size="sm"
+            title={modalTitle}
+            subtitle={<span className="mono">{outTradeNo}</span>}
+            onClose={close}
+            closeDisabled={pending}
+            closeLabel={lang === 'en' ? 'Close' : '关闭'}
+            footer={
+              done ? (
+                <button type="button" className="btn btn-primary btn-sm" onClick={close}>
+                  {lang === 'en' ? 'Done' : '完成'}
+                </button>
+              ) : preview && !manualOnly ? (
+                <>
+                  <button type="button" className="btn btn-sm" onClick={close} disabled={pending}>
+                    {lang === 'en' ? 'Cancel' : '取消'}
+                  </button>
+                  <button type="button" className="btn btn-danger btn-sm" onClick={confirm} disabled={pending}>
+                    {pending
+                      ? (lang === 'en' ? 'Processing…' : '处理中…')
+                      : (lang === 'en' ? `Confirm Refund ¥${(preview.refundFen / 100).toFixed(2)}` : `确认退款 ¥${(preview.refundFen / 100).toFixed(2)}`)}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-sm" onClick={close} disabled={pending}>
+                  {lang === 'en' ? 'Close' : '关闭'}
+                </button>
+              )
+            }
+          >
             {done ? (
-              <div className="stack" style={{ gap: 10, textAlign: 'center', padding: '16px 0' }}>
+              <div className="stack" style={{ gap: 10, textAlign: 'center', padding: '12px 0' }}>
                 <div style={{ fontSize: 40 }}>✅</div>
                 <b>{lang === 'en' ? 'Refund Accepted' : '退款已受理'}</b>
                 <div className="small muted">
@@ -115,20 +137,16 @@ export function RefundButton({ outTradeNo, amountFen }: { outTradeNo: string; am
                     ? `${done.planRecovered ? 'Plan benefits have been revoked.' : 'Refund is being processed; plan will be revoked upon completion.'} Funds will be returned via the original WeChat Pay channel, usually in 1-3 business days.`
                     : `${done.planRecovered ? '当前套餐已同步回收。' : '退款处理中，套餐将在退款成功后回收。'}款项将原路退回微信支付账户，通常 1-3 个工作日到账。`}
                 </div>
-                <button className="btn btn-primary btn-sm" onClick={close}>{lang === 'en' ? 'Done' : '完成'}</button>
               </div>
             ) : pending && !preview ? (
               <div className="small muted" style={{ padding: '20px 0', textAlign: 'center' }}>
                 {lang === 'en' ? 'Loading refund information…' : '加载退款信息…'}
               </div>
             ) : error && !preview ? (
-              <div className="stack" style={{ gap: 12 }}>
-                <div className="small" style={{ color: 'var(--red)' }}>{error}</div>
-                <button className="btn btn-sm" onClick={close}>{lang === 'en' ? 'Close' : '关闭'}</button>
-              </div>
+              <div className="banner error">{error}</div>
             ) : preview ? (
               <div className="stack" style={{ gap: 14 }}>
-                <div className="stack" style={{ gap: 6, padding: '10px 12px', background: 'var(--surface-2)', borderRadius: 10 }}>
+                <div className="stack" style={{ gap: 6, padding: '12px 14px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 10 }}>
                   <div className="row-between">
                     <span className="small muted">{lang === 'en' ? 'Order Amount' : '订单金额'}</span>
                     <span className="mono">¥{(amountFen / 100).toFixed(2)}</span>
@@ -144,7 +162,7 @@ export function RefundButton({ outTradeNo, amountFen }: { outTradeNo: string; am
                     </div>
                   )}
                   {!manualOnly && (
-                    <div className="row-between" style={{ borderTop: '1px solid var(--surface)', paddingTop: 6, marginTop: 2 }}>
+                    <div className="row-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 6, marginTop: 2 }}>
                       <span className="small" style={{ fontWeight: 600 }}>{lang === 'en' ? 'Refundable Amount' : '可退金额'}</span>
                       <span className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>¥{(preview.refundFen / 100).toFixed(2)}</span>
                     </div>
@@ -167,19 +185,11 @@ export function RefundButton({ outTradeNo, amountFen }: { outTradeNo: string; am
                         : <>确认后将发起原路退款，<b>当前套餐会被回收</b>（回落到购买前的状态），此操作不可撤销。</>}
                     </div>
                     {error && <div className="small" style={{ color: 'var(--red)' }}>{error}</div>}
-                    <div className="row" style={{ gap: 10 }}>
-                      <button className="btn btn-primary btn-sm" onClick={confirm} disabled={pending}>
-                        {pending
-                          ? (lang === 'en' ? 'Processing…' : '处理中…')
-                          : (lang === 'en' ? `Confirm Refund ¥${(preview.refundFen / 100).toFixed(2)}` : `确认退款 ¥${(preview.refundFen / 100).toFixed(2)}`)}
-                      </button>
-                      <button className="btn btn-sm" onClick={close} disabled={pending}>{lang === 'en' ? 'Cancel' : '取消'}</button>
-                    </div>
                   </>
                 )}
               </div>
             ) : null}
-          </div>
+          </DialogCard>
         </Overlay>
       )}
     </>

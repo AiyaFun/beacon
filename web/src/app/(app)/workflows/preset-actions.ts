@@ -11,7 +11,7 @@ export async function actSavePreset(input: {
   preauthorizedTools: string[];
   providerId?: string | null;
 }): Promise<PresetResult> {
-  return await api.post('/api/app/workflows/presets/upsert', input);
+  return await api.post('/api/app/workflows/presets/save', input);
 }
 
 export async function actTogglePreset(id: string, enabled: boolean): Promise<PresetResult> {

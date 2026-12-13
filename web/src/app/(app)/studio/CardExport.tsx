@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition, useRef, useEffect, useCallback } from 'react';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { actExportCards } from './actions';
 import { CARD_W, CARD_H, DEFAULT_CARD_THEME, type Card, type CardThemeKey } from '@/lib/deliverable/card';
 import { drawCard, cardToPng } from '@/lib/deliverable/canvas';
@@ -116,61 +116,69 @@ export function CardExport({ draftId, compact = false }: { draftId: string; comp
 
   return (
     <Overlay label={overlayTitle} onClose={close}>
-    <div
-      className="card"
-      style={{ padding: 20, background: 'var(--surface)', width: 720, maxWidth: '94vw', maxHeight: '88vh', overflowY: 'auto' }}
-    >
-      <div className="row-between" style={{ marginBottom: 10 }}>
-        <span className="row" style={{ gap: 6 }}>
-          <b className="small">
-            {lang === 'en' ? `Cards · ${cards.length} cards (3:4, 1080×1440)` : `图文卡 · ${cards.length} 张（3:4，1080×1440）`}
-          </b>
-          <span className="badge badge-amber" title={betaHint}>Beta</span>
-        </span>
-        <span className="row" style={{ gap: 6 }}>
-          <button className="btn btn-sm btn-accent" onClick={saveAll}>
-            {lang === 'en' ? 'Download All' : '下载全部'}
-          </button>
-          <button className="btn btn-sm btn-ghost" onClick={close}>
-            {lang === 'en' ? 'Close' : '关闭'}
-          </button>
-        </span>
-      </div>
-      <div className="row wrap" style={{ gap: 6, marginBottom: 10 }}>
-        {data.themes.map((t) => (
-          <button
-            key={t.key}
-            className={`btn btn-sm ${t.key === theme ? 'btn-accent' : 'btn-ghost'}`}
-            onClick={() => setTheme(t.key)}
-          >
-            {lang === 'en' ? (THEME_NAMES_EN[t.key] || t.name) : t.name}
-          </button>
-        ))}
-      </div>
-      <div className="small muted" style={{ marginBottom: 10, lineHeight: 1.6 }}>
-        {lang === 'en'
-          ? `Each card includes "${AIGC_LABEL}" label with generator metadata embedded. Please do not remove this label. Click below each card to save individually.`
-          : `每张图左下角都带「${AIGC_LABEL}」标识，且 PNG 元数据里写了生成信息（《标识办法》第四、五条）。请勿删除标识。单张点图片下方按钮即可单独存。`}
-        <br />
-        <b>Beta：</b>{betaHint}
-      </div>
-      <div className="row wrap" style={{ gap: 10 }}>
-        {cards.map((c, i) => (
-          <div key={i} className="stack" style={{ gap: 4 }}>
-            <canvas
-              ref={attach(i)}
-              width={CARD_W}
-              height={CARD_H}
-              style={{ width: 150, height: 200, border: '1px solid var(--border)', borderRadius: 6, background: c.bg }}
-            />
-            <button className="btn btn-sm btn-ghost" onClick={() => save(i)}>
-              {lang === 'en' ? `Save #${i + 1}` : `存第 ${i + 1} 张`}
-            </button>
+      <DialogCard
+        size="lg"
+        title={
+          <>
+            <span>{lang === 'en' ? `Export Cards · ${cards.length} cards` : `图文卡导出 · ${cards.length} 张`}</span>
+            <span className="badge badge-gray">3:4 · 1080×1440</span>
+            <span className="badge badge-amber" title={betaHint}>Beta</span>
+          </>
+        }
+        onClose={close}
+        closeLabel={lang === 'en' ? 'Close' : '关闭'}
+        tabsBar={
+          <div className="dialog-tabs">
+            {data.themes.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={`dialog-tab${t.key === theme ? ' active' : ''}`}
+                onClick={() => setTheme(t.key)}
+              >
+                {lang === 'en' ? (THEME_NAMES_EN[t.key] || t.name) : t.name}
+              </button>
+            ))}
           </div>
-        ))}
-      </div>
-      {msg && <div className="small" style={{ marginTop: 8, color: 'var(--green)' }}>{msg}</div>}
-    </div>
+        }
+        footerBetween={Boolean(msg)}
+        footer={
+          <>
+            {msg ? <span className="small" style={{ color: 'var(--green)' }}>{msg}</span> : null}
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={close}>
+                {lang === 'en' ? 'Close' : '关闭'}
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={saveAll}>
+                {lang === 'en' ? 'Download All' : '下载全部'}
+              </button>
+            </div>
+          </>
+        }
+      >
+        <div className="small muted" style={{ lineHeight: 1.6 }}>
+          {lang === 'en'
+            ? `Each card includes "${AIGC_LABEL}" label with generator metadata embedded. Please do not remove this label. Click below each card to save individually.`
+            : `每张图左下角都带「${AIGC_LABEL}」标识，且 PNG 元数据里写了生成信息（《标识办法》第四、五条）。请勿删除标识。单张点图片下方按钮即可单独存。`}
+          <br />
+          <b>Beta：</b>{betaHint}
+        </div>
+        <div className="row wrap" style={{ gap: 12 }}>
+          {cards.map((c, i) => (
+            <div key={i} className="stack" style={{ gap: 6 }}>
+              <canvas
+                ref={attach(i)}
+                width={CARD_W}
+                height={CARD_H}
+                style={{ width: 150, height: 200, border: '1px solid var(--border)', borderRadius: 8, background: c.bg }}
+              />
+              <button type="button" className="btn btn-sm" onClick={() => save(i)}>
+                {lang === 'en' ? `Save #${i + 1}` : `存第 ${i + 1} 张`}
+              </button>
+            </div>
+          ))}
+        </div>
+      </DialogCard>
     </Overlay>
   );
 }

@@ -80,7 +80,7 @@ func TestIngestHandshakeAndLists(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	rec = do(a, "GET", "/api/ingest/tasks", h, "")
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "need_login") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"supports":[]`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -133,11 +133,16 @@ func TestV1BearerAndEditionGate(t *testing.T) {
 	if rec.Code != 501 {
 		t.Fatalf("agent 未迁应501, 得%d", rec.Code)
 	}
-	// saas 形态：v1 应 404（与 TS apiEnabled 一致）
+	// saas 形态现已开放对外 MCP/v1；仅显式设置 BEACON_PUBLIC_API_DISABLED=1 时返回 404
 	a.Cfg.Edition = "saas"
 	rec = do(a, "GET", "/api/v1/runs", h, "")
+	if rec.Code != 200 {
+		t.Fatalf("saas 应开放 MCP 200 得%d", rec.Code)
+	}
+	t.Setenv("BEACON_PUBLIC_API_DISABLED", "1")
+	rec = do(a, "GET", "/api/v1/runs", h, "")
 	if rec.Code != 404 {
-		t.Fatalf("saas 应404 得%d", rec.Code)
+		t.Fatalf("显式关闭对外 API 应404 得%d", rec.Code)
 	}
 }
 func TestPayAndBotStubFailClosed(t *testing.T) {

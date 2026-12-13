@@ -79,11 +79,13 @@ func main() {
 			go func() { _ = sup.Run(ctx, ws.Start) }()
 			started++
 		case "wecom_aibot", "wecom":
-			if get("botId") == "" && get("appId") == "" {
-				fmt.Fprintln(os.Stderr, "企微 aibot 集成缺 bot_id，跳过:", b.ID)
+			botID := firstNonEmpty(get("aibotId"), firstNonEmpty(get("botId"), get("appId")))
+			secret := firstNonEmpty(get("aibotSecret"), firstNonEmpty(get("secret"), get("appSecret")))
+			if botID == "" {
+				fmt.Fprintln(os.Stderr, "企微 aibot 集成缺 aibotId/botId，跳过:", b.ID)
 				continue
 			}
-			ws := &bot.WecomAibotWS{IntegrationID: b.ID, BotID: firstNonEmpty(get("botId"), get("appId")), Secret: firstNonEmpty(get("secret"), get("appSecret")), Deduper: dedup, Handler: handler}
+			ws := &bot.WecomAibotWS{IntegrationID: b.ID, BotID: botID, Secret: secret, Deduper: dedup, Handler: handler}
 			ws.Handler = func(ctx context.Context, platform, integrationID, chatID, senderID, text, msgID, reqID string) error {
 				// 企微只答不推：入站处理后经流式回复（复用入站 req_id）
 				reply, err := svc.Handle(ctx, b.WorkspaceID, text, bot.InboundContext{Provider: platform, IntegrationID: integrationID, ChatID: chatID, SenderID: senderID})

@@ -30,7 +30,20 @@ export async function actCancelWorkItem(id: string): Promise<R> {
   return await api.post('/api/app/runs/cancel', { runId: id });
 }
 
-export async function actLinkWorkItem(id: string, patch: { draftId?: string | null; publishRecordId?: string | null; agentTemplateId?: string | null }): Promise<R> {
+export async function actLinkWorkItem(
+  id: string,
+  kindOrPatch:
+    | 'draft'
+    | 'publish_record'
+    | { draftId?: string | null; publishRecordId?: string | null; agentTemplateId?: string | null },
+  targetId?: string
+): Promise<R> {
+  const patch =
+    typeof kindOrPatch === 'string'
+      ? kindOrPatch === 'draft'
+        ? { draftId: targetId ?? null }
+        : { publishRecordId: targetId ?? null }
+      : kindOrPatch;
   return await api.post('/api/app/runs/note', { runId: id, ...patch });
 }
 

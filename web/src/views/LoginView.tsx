@@ -3,6 +3,7 @@ import { useI18n } from '@/lib/i18n';
 import { LoginForm } from '../app/login/LoginForm';
 import { GuestButton } from '../app/login/GuestButton';
 import { PromoCarousel } from '../app/login/PromoCarousel';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 
 export default function LoginView() {
   const { lang } = useI18n();
@@ -70,12 +71,15 @@ export default function LoginView() {
       <div className="login-split-container">
         <PromoCarousel />
 
-        <div className="login-right-panel">
+        <div className="login-right-panel" style={{ position: 'relative' }}>
+          <div style={{ position: 'absolute', top: 20, right: 24 }}>
+            <LanguageSwitcher compact />
+          </div>
           <div className="login-form-box">
             <div style={{ marginBottom: 28 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <span style={{ fontSize: 28 }}>🔥</span>
-                <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.5px' }}>
+                <span className="public-brand-mark" style={{ width: 32, height: 32, borderRadius: 9, fontSize: 15 }}>烽</span>
+                <span style={{ fontSize: 24, fontWeight: 750, letterSpacing: '-0.5px' }}>
                   {isEn ? 'Beacon' : '烽火台'}
                 </span>
               </div>
@@ -85,24 +89,23 @@ export default function LoginView() {
             </div>
 
             {authInfo.err && (
-              <div className="notice" style={{ marginBottom: 16, borderColor: 'var(--red)', color: 'var(--red)' }}>
-                {authInfo.err}
+              <div className="banner error" style={{ marginBottom: 16 }}>
+                <span>{authInfo.err}</span>
               </div>
             )}
 
             <LoginForm
               invite={authInfo.invite}
               wechatEnabled={authInfo.wechatEnabled}
-              oaOnly={authInfo.oaOnly}
-              inviteInvalid={authInfo.inviteInvalid}
               next={authInfo.next}
               referral={authInfo.ref}
-              lang={lang}
             />
 
-            <div style={{ marginTop: 20 }}>
-              <GuestButton />
-            </div>
+            {!authInfo.invite && !authInfo.oaOnly && (
+              <div style={{ marginTop: 20 }}>
+                <GuestButton />
+              </div>
+            )}
           </div>
         </div>
       </div>

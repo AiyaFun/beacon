@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from '@/lib/session';
 import { TaskDeckHome } from '@/components/TaskDeckHome';
 import { HotTopicBoard } from '@/components/HotTopicBoard';
+import { WorkflowGuideMap } from '@/components/WorkflowGuideMap';
 import { PresetCards } from '@/components/PresetCards';
 import { TrialProgressCard } from '@/components/TrialProgressCard';
 import { PersonaGuideBanner } from '@/components/PersonaGuideBanner';
@@ -18,12 +21,15 @@ import { useRefreshVersion } from '@/lib/compat/next-navigation';
 export function HomeView() {
   const { session } = useSession();
   const { lang } = useI18n();
+  const searchParams = useSearchParams();
+  const initialGoal = searchParams.get('goal');
   const refreshVersion = useRefreshVersion();
   const isEn = lang === 'en';
 
   const [data, setData] = useState<any>(null);
   const [battle, setBattle] = useState<any>(null);
   const [mode, setMode] = useState<'simple' | 'classic'>(() => {
+    if (initialGoal) return 'classic';
     if (typeof window !== 'undefined') {
       try {
         return localStorage.getItem('beacon_home_mode') === 'classic' ? 'classic' : 'simple';
@@ -31,6 +37,10 @@ export function HomeView() {
     }
     return 'simple';
   });
+
+  useEffect(() => {
+    if (initialGoal) setMode('classic');
+  }, [initialGoal]);
 
   const switchMode = (next: 'simple' | 'classic') => {
     setMode(next);
@@ -104,22 +114,39 @@ export function HomeView() {
       };
 
   if (mode === 'simple') {
-    return <HotTopicBoard onSwitchClassic={() => switchMode('classic')} />;
+    return (
+      <div className="page-shell">
+        <WorkflowGuideMap compact />
+        <HotTopicBoard onSwitchClassic={() => switchMode('classic')} />
+      </div>
+    );
   }
 
   return (
-    <>
-      <div className="row-between" style={{ marginBottom: 10 }}>
-        <span className="small muted">{isEn ? 'Classic Full Workspace' : '当前为完整工作台模式'}</span>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => switchMode('simple')}>
-          {isEn ? 'Switch to Simple Viral Board' : '切回极简「今日爆款选题」一屏模式'}
+    <div className="page-shell">
+      <WorkflowGuideMap compact hideInput />
+      <div
+        className="row-between wrap"
+        style={{
+          padding: '10px 16px',
+          borderRadius: 12,
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+        }}
+      >
+        <div className="row" style={{ gap: 8 }}>
+          <span className="badge badge-brand">{isEn ? 'Full Mode' : '完整工作台'}</span>
+          <span className="small muted">{isEn ? 'AI dispatch, weekly battle report & to-do checklist' : '指令派活 · 本周作战报告 · 待办清单'}</span>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={() => switchMode('simple')}>
+          {isEn ? 'Switch to Viral Topic Board' : '切回极简「今日爆款选题」一屏'}
         </button>
       </div>
       <TaskDeckHome
         memberName={memberName}
         initialActive={activeRuns}
         authorizableTools={authorizableTools}
-        initialGoal={null}
+        initialGoal={initialGoal}
         models={models}
       />
 
@@ -132,12 +159,28 @@ export function HomeView() {
       {trial && <TrialProgressCard trial={trial} />}
       {personaBlank && <PersonaGuideBanner />}
 
-      <WeekBattleHeader competitors={competitors} personaBlank={personaBlank} />
-
-      <BattleReport
-        report={currentBattleReport}
-        personaBlank={personaBlank}
-      />
+      <section className="card" style={{ padding: 16 }}>
+        <div className="row-between wrap" style={{ gap: 8, marginBottom: 12 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15 }}>{isEn ? 'Weekly Performance Snapshot' : '本周表现速览'}</h3>
+            <p className="small muted" style={{ margin: '2px 0 0' }}>
+              {isEn ? 'Key metrics this week · Full diagnostics & rival moves in Weekly Battle' : '核心指标一览，完整诊断、高潜选题与同行动态在「本周作战」查看'}
+            </p>
+          </div>
+          <Link href="/battle" className="btn btn-sm btn-primary">
+            {isEn ? 'Open Full Weekly Battle →' : '查看完整本周作战报告 →'}
+          </Link>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+          {(currentBattleReport.metrics || []).slice(0, 4).map((m: any, i: number) => (
+            <div key={i} className="surface" style={{ padding: 12, borderRadius: 10 }}>
+              <div className="small muted">{m.label}</div>
+              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{m.value ?? '—'}</div>
+              {m.sub && <div className="small muted" style={{ fontSize: 11.5, marginTop: 2 }}>{m.sub}</div>}
+            </div>
+          ))}
+        </div>
+      </section>
 
       <Fold
         title={isEn ? 'To-Do List' : '待办清单'}
@@ -150,7 +193,7 @@ export function HomeView() {
       >
         <TaskList tasks={tasks} />
       </Fold>
-    </>
+    </div>
   );
 }
 

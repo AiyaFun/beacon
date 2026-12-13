@@ -85,7 +85,7 @@ func Load() Config {
 			return "../extension"
 		}()}
 }
-func (c Config) APIEnabled() bool     { return c.Edition != "saas" } // 与 lib/api/token.ts apiEnabled 一致
+func (c Config) APIEnabled() bool     { return cleanEnv("BEACON_PUBLIC_API_DISABLED") != "1" } // 全形态（含 SaaS）开放对外 MCP/API，写操作恒走 confirm_each 人工确认闸门
 func (c Config) PaymentEnabled() bool { return c.Edition == "saas" } // edition 矩阵：只有 saas payment=true
 // IsProd 与 TS lib/crypto isProd 一致：BEACON_ENV=prod（Go 侧不读 NODE_ENV，该变量由 Next 进程使用；部署给 Go 时以 BEACON_ENV 为准）。
 func (c Config) IsProd() bool { return c.Env == "prod" }

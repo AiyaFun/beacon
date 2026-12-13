@@ -238,6 +238,7 @@ export function AssistPane({
                   className="tool-row"
                   onClick={() => {
                     if (onTriggerPolish) onTriggerPolish();
+                    else setActiveView('advisor');
                   }}
                 >
                   <strong>{isEn ? 'Structural Diagnostics' : '结构诊断'}</strong>
@@ -251,6 +252,7 @@ export function AssistPane({
                   className="tool-row"
                   onClick={() => {
                     if (onTriggerToneRewrite) onTriggerToneRewrite();
+                    else setActiveView('skill');
                   }}
                 >
                   <strong>{isEn ? 'Rewrite in Account Voice' : '按账号语气改写'}</strong>
@@ -342,6 +344,17 @@ export function AssistPane({
                   <strong>{isEn ? 'Derive Douyin Script' : '派生抖音口播稿'}</strong>
                   <span className="small muted">
                     {isEn ? 'Preserve core arguments in spoken rhythm' : '保留核心观点，改成口语表达'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="tool-row"
+                  onClick={() => setActiveView('skill')}
+                >
+                  <strong>{isEn ? 'Run Formatting & Content Skills' : '套用成品技能（排版 / 口播）'}</strong>
+                  <span className="small muted">
+                    {isEn ? 'Format for WeChat HTML, Xiaohongshu notes, or scripts' : '一键套用公众号排版、小红书图文、抖音口播等技能'}
                   </span>
                 </button>
               </div>

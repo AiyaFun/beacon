@@ -295,9 +295,20 @@ func (a *App) personaMemoryUpdate(w http.ResponseWriter, r *http.Request, _ map[
 	var body struct {
 		ID      string `json:"id"`
 		Content string `json:"content"`
+		Active  *bool  `json:"active"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	text := strings.TrimSpace(body.Content)
+	// 支持单独切换记忆启用/停用开关（前端 MemoryEditor 传 active 布尔值）
+	if text == "" && body.Active != nil {
+		found, err := ws.SetMemoryActive(r.Context(), s.WorkspaceID, body.ID, *body.Active)
+		if err != nil || !found {
+			httpx.JSON(w, 200, map[string]any{"ok": false, "error": "记忆不存在或无权操作"})
+			return
+		}
+		httpx.JSON(w, 200, map[string]any{"ok": true, "changed": true})
+		return
+	}
 	if text == "" {
 		httpx.JSON(w, 200, map[string]any{"ok": false, "error": "记忆内容不能为空"})
 		return
@@ -310,6 +321,11 @@ func (a *App) personaMemoryUpdate(w http.ResponseWriter, r *http.Request, _ map[
 	if err != nil || !found {
 		httpx.JSON(w, 200, map[string]any{"ok": false, "error": "记忆不存在或无权操作"})
 		return
+	}
+	if body.Active != nil {
+		if okAct, errAct := ws.SetMemoryActive(r.Context(), s.WorkspaceID, body.ID, *body.Active); errAct == nil && okAct {
+			changed = true
+		}
 	}
 	httpx.JSON(w, 200, map[string]any{"ok": true, "changed": changed})
 }

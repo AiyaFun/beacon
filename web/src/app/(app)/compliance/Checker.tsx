@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { api } from '@/lib/api';
 import { PLATFORM_LIST, platformName } from '@/lib/constants';
 import { actCheck, actRewriteSafe, type CheckResult } from './actions';
 import type { WordHit } from '@/lib/compliance/engine';
@@ -53,10 +55,42 @@ export type DraftOption = { id: string; title: string; content: string };
 export function Checker({ drafts = [], canCheck }: { drafts?: DraftOption[]; canCheck: boolean }) {
   const { lang } = useI18n();
   const isEn = lang === 'en';
+  const searchParams = useSearchParams();
+  const urlDraftId = searchParams.get('draft') || '';
   const [text, setText] = useState(isEn ? SAMPLE_EN : SAMPLE);
   const [platform, setPlatform] = useState<string>('douyin');
   const [draftId, setDraftId] = useState('');
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [saveMsg, setSaveMsg] = useState('');
   const [result, setResult] = useState<CheckResult | null>(null);
+
+  useEffect(() => {
+    if (urlDraftId && drafts.length > 0 && draftId !== urlDraftId) {
+      const found = drafts.find((d) => d.id === urlDraftId);
+      if (found) {
+        setDraftId(found.id);
+        setText(found.content || '');
+        setSaveMsg('');
+        runCheckFor(found.content || '', platform, found.id);
+      }
+    }
+  }, [urlDraftId, drafts]);
+
+  async function saveBackToDraft() {
+    if (!draftId || !text.trim() || savingDraft) return;
+    setSavingDraft(true);
+    setSaveMsg('');
+    try {
+      const res = await api.post('/api/app/studio/human-version', { draftId, content: text });
+      if (res && res.ok !== false) {
+        setSaveMsg(isEn ? 'Saved back to draft ✓' : '已保存回草稿新版本 ✓');
+      } else {
+        setSaveMsg(res?.error || (isEn ? 'Save failed' : '保存失败'));
+      }
+    } finally {
+      setSavingDraft(false);
+    }
+  }
   const [rewrite, setRewrite] = useState<{ text: string; mocked: boolean; check: CheckResult } | null>(null);
   const [checking, startCheck] = useTransition();
   const [rewriting, startRewrite] = useTransition();
@@ -174,15 +208,26 @@ export function Checker({ drafts = [], canCheck }: { drafts?: DraftOption[]; can
           placeholder={isEn ? 'Paste or type content to inspect...' : '输入或粘贴需要体检的文案...'}
         />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="meta">
             {isEn
               ? `${text.length} chars, inspection text will be sent to server`
               : `${text.length} 字，检测内容将发送到服务器`}
           </span>
+          {saveMsg && <span className="small" style={{ color: 'var(--brand)' }}>{saveMsg}</span>}
+          {draftId && canCheck && (
+            <button
+              className="btn"
+              style={{ marginLeft: 'auto' }}
+              disabled={savingDraft || !text.trim()}
+              onClick={saveBackToDraft}
+            >
+              {savingDraft ? (isEn ? 'Saving…' : '保存中…') : (isEn ? 'Save Back to Draft' : '保存修改回草稿')}
+            </button>
+          )}
           <button
             className="btn primary"
-            style={{ marginLeft: 'auto' }}
+            style={draftId && canCheck ? undefined : { marginLeft: 'auto' }}
             disabled={!canCheck || checking || !text.trim()}
             onClick={runCheck}
           >

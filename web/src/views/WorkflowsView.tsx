@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useRefreshVersion } from '@/lib/compat/next-navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { Card } from '@/components/ui';
+import { Card, Fold } from '@/components/ui';
 import { HubHeader } from '@/components/HubHeader';
 import { RoleTabs } from '@/components/RoleTabs';
 import { WorkflowsTwoPanel, type RoutineItem, type AgentItem } from '../app/(app)/workflows/WorkflowsTwoPanel';
@@ -10,6 +10,7 @@ import { AgentCreateActions } from '@/components/AgentCreateActions';
 import { PresetManager } from '../app/(app)/workflows/PresetManager';
 import { WorkflowMarket } from '../app/(app)/workflows/WorkflowMarket';
 import { Schedules } from '../app/(app)/workflows/Schedules';
+import { AutomationCard } from '../app/(app)/settings/AutomationCard';
 import { HealthInbox } from '../app/(app)/workflows/HealthInbox';
 
 export default function WorkflowsView() {
@@ -19,14 +20,21 @@ export default function WorkflowsView() {
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
+  const [sysAuto, setSysAuto] = useState<any>(null);
   const [error, setError] = useState('');
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/api/app/workflows/overview');
+      const [res, sysRes] = await Promise.all([
+        api.get('/api/app/workflows/overview'),
+        api.get('/api/app/settings').catch(() => null),
+      ]);
       if (res && res.ok !== false) {
         setData(res);
+      }
+      if (sysRes && sysRes.ok !== false) {
+        setSysAuto(sysRes);
       }
     } catch (err: any) {
       setError(err?.message || '加载工作流失败');
@@ -132,7 +140,7 @@ export default function WorkflowsView() {
   }));
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={isEn ? 'Skills & Connectors' : '技能 · 连接器'}
         hint={
@@ -149,20 +157,18 @@ export default function WorkflowsView() {
         action={<AgentCreateActions />}
       />
 
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
+      {error && <div className="banner error">{error}</div>}
 
-      <div style={{ marginBottom: 16 }}>
-        <Card
-          title={isEn ? 'Health & exceptions' : '健康与异常'}
-          sub={
-            isEn
-              ? 'Model · channels · executor · knowledge · scheduler checks'
-              : '模型 · 渠道 · 执行器 · 知识 · 定时器 — 只读诊断'
-          }
-        >
-          <HealthInbox items={health} />
-        </Card>
-      </div>
+      <Card
+        title={isEn ? 'Health & exceptions' : '健康与异常'}
+        sub={
+          isEn
+            ? 'Model · channels · executor · knowledge · scheduler checks'
+            : '模型 · 渠道 · 执行器 · 知识 · 定时器 — 只读诊断'
+        }
+      >
+        <HealthInbox items={health} />
+      </Card>
 
       <WorkflowsTwoPanel
         routines={routineItems}
@@ -171,51 +177,71 @@ export default function WorkflowsView() {
         scheduleWorks={true}
       />
 
-      <details className="surface" style={{ padding: '14px 18px', marginTop: 16 }}>
-        <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
-          {isEn
-            ? `Pipeline Market & Advanced Schedules (${templates.length} templates · ${schedules.length} schedules)`
-            : `流水线模板市场与高级排程（${templates.length} 套模板 · ${schedules.length} 条排程）`}
-        </summary>
-        <div className="workflows-cols" style={{ marginTop: 14 }}>
-          <div className="workflows-col-main">
-            <WorkflowMarket
-              templates={templates}
-              readOnly={false}
-              activeRun={null}
-              lang={lang}
-              routineState={{}}
-              canSchedule={true}
-              ledgerState={{}}
-            />
-          </div>
-          <div className="workflows-col-side">
-            <Card
-              title={isEn ? 'Recurring Tasks & Presets' : '反复要做的事'}
-              sub={isEn ? 'Save common tasks as presets or run them on schedule' : '把高频任务存为预设，或按日/周自动定时执行'}
-            >
-              <PresetManager
-                presets={presets}
-                models={models}
-                agents={agentOptions}
-                tools={[]}
+      <Fold
+        title={isEn ? 'Pipeline Market & Advanced Schedules' : '流水线模板市场与高级排程'}
+          sub={isEn ? 'Browse workflow templates, reusable presets, and cron schedules' : '浏览自动化模板、常用任务预设与定时排程'}
+          defaultOpen={true}
+          note={
+            <span className="badge badge-gray">
+              {isEn
+                ? `${templates.length} templates · ${schedules.length} schedules`
+                : `${templates.length} 套模板 · ${schedules.length} 条排程`}
+            </span>
+          }
+        >
+          <div className="workflows-cols">
+            <div className="workflows-col-main">
+              <WorkflowMarket
+                templates={templates}
+                readOnly={false}
+                activeRun={data?.activeRun || null}
+                lang={lang}
+                routineState={data?.routineState || {}}
+                canSchedule={true}
+                ledgerState={data?.ledgerState || {}}
               />
-              <div style={{ marginTop: 16 }}>
-                <Schedules
-                  scheduleWorks={true}
-                  rows={schedules}
+            </div>
+            <div className="workflows-col-side">
+              <Card
+                title={isEn ? 'Recurring Tasks & Presets' : '反复要做的事'}
+                sub={isEn ? 'Save common tasks as presets or run them on schedule' : '把高频任务存为预设，或按日/周自动定时执行'}
+              >
+                <PresetManager
+                  presets={presets}
                   models={models}
                   agents={agentOptions}
-                  maxSchedules={10}
-                  maxRunsPerDay={10}
-                  autoPauseFails={3}
-                  readOnly={false}
+                  tools={Array.isArray(data?.tools) ? data.tools : []}
                 />
-              </div>
-            </Card>
+                <div id="schedules" style={{ marginTop: 16 }}>
+                  <Schedules
+                    scheduleWorks={true}
+                    rows={schedules}
+                    models={models}
+                    agents={agentOptions}
+                    maxSchedules={10}
+                    maxRunsPerDay={10}
+                    autoPauseFails={3}
+                    readOnly={false}
+                  />
+                </div>
+              </Card>
+              {sysAuto && (
+                <div style={{ marginTop: 14 }}>
+                  <Card
+                    title={isEn ? 'System Automation Switches' : '系统自动运转开关'}
+                    sub={isEn ? 'Built-in workspace automation toggles' : '工作区内置自动化开关（与运行设置页同步）'}
+                  >
+                    <AutomationCard
+                      config={sysAuto?.automation?.config || sysAuto?.automationConfig || {}}
+                      lastRuns={sysAuto?.automation?.lastRuns || sysAuto?.lastRuns || {}}
+                      canEdit={true}
+                    />
+                  </Card>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </details>
-    </>
+        </Fold>
+    </div>
   );
 }

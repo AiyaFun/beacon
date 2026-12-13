@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui';
-import { Overlay } from '@/components/Overlay';
+import { Overlay, DialogCard } from '@/components/Overlay';
 import { useContextMenu, RowMoreButton, type ContextMenuItem } from '@/components/ContextMenu';
 import { useEffect } from 'react';
 import {
@@ -572,117 +572,124 @@ export function WorkflowMarket({
         sub={isEn ? 'Installed run on click · Ready to use from market · Custom agents can be exported & shared' : '已装的排上面点了就跑 · 市场里的装上即用 · 自建可导出分享'}
       >
         {creating && !readOnly && (
-          <Overlay label={isEn ? 'New Agent' : '新建智能体'} onClose={() => setCreating(false)}>
-          {/* 弹窗化（2026-08-26 用户按豆包「新建定时任务」的样式指定）：
-              字段没变，只是从页内展开改成居中弹窗——入口在页头，业务区不再被表单顶开 */}
-          <div className="dialog-card" style={{ display: 'grid', gap: 10 }}>
-            <div className="row-between" style={{ marginBottom: 2 }}>
-              <b style={{ fontSize: 16 }}>{isEn ? 'New Agent' : '新建智能体'}</b>
-              <button className="btn btn-sm btn-ghost" onClick={() => setCreating(false)}>✕</button>
-            </div>
-            {/* AI 一键生成（2026-08-26 用户要求）：不在这儿现场生成——执行器已有
-                draft_workflow 通道（起草后停下来要确认，合约不能 AI 一个人签）。
-                这里把用户的一句描述带过去预填，走的就是那条被守卫钉着的安全通道。 */}
-            <div className="row" style={{ gap: 8, padding: '8px 10px', background: 'var(--brand-soft)', borderRadius: 10 }}>
-              <span className="small" style={{ flexShrink: 0, alignSelf: 'center' }}>{isEn ? '✨ In a hurry?' : '✨ 懒得配？'}</span>
-              <input
-                className="input"
-                placeholder={isEn ? 'Describe your desired agent in one sentence, e.g., Pick a top topic daily, draft a long Zhihu article with cover' : '一句话说你想要的智能体，例：每天挑一条选题写成知乎长文并配图'}
-                value={aiWish}
-                onChange={(e) => setAiWish(e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={!aiWish.trim()}
-                onClick={() => {
-                  window.location.href = `/assistant?goal=${encodeURIComponent(isEn ? `Draft an agent for me using draft_workflow: ${aiWish.trim()}. Please specify the steps, persona, and name, and wait for my confirmation when drafted.` : `用 draft_workflow 帮我起草一个智能体：${aiWish.trim()}。步骤、职责说明、名字都由你拟好，起草完等我确认`)}`;
-                }}
-              >
-                {isEn ? 'Generate with AI' : '让 AI 生成'}
-              </button>
-            </div>
-            <div className="row wrap" style={{ gap: 8 }}>
-              <input className="input" placeholder={isEn ? 'Template Name' : '模板名'} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={{ maxWidth: 200 }} />
-              <input className="input" placeholder={isEn ? 'Emoji' : 'emoji'} value={form.emoji} onChange={(e) => setForm({ ...form, emoji: e.target.value })} style={{ maxWidth: 80 }} />
-              <input className="input" placeholder={isEn ? 'One-line description' : '一句话说明'} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ flex: 1, minWidth: 200 }} />
+          <Overlay label={isEn ? 'New Agent' : '新建智能体'} onClose={() => setCreating(false)} closable={!pending}>
+            <DialogCard
+              size="lg"
+              title={isEn ? 'New Agent' : '新建智能体'}
+              subtitle={isEn ? 'Define an automated multi-step pipeline or import a shared JSON template' : '定义一个多步骤自动化智能体模板，或导入他人分享的模板 JSON'}
+              onClose={() => setCreating(false)}
+              closeDisabled={pending}
+              closeLabel={isEn ? 'Close' : '关闭'}
+              footerBetween
+              footer={
+                <>
+                  <div className="row" style={{ gap: 6, flex: 1, minWidth: 220 }}>
+                    <input
+                      className="input input-sm"
+                      placeholder={isEn ? 'Or paste template JSON shared by others' : '或粘贴别人分享的模板 JSON'}
+                      value={importJson}
+                      onChange={(e) => setImportJson(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={pending || !importJson.trim()}
+                      onClick={() => simple(async () => {
+                        const r = (await goApp('workflows/import', { json: importJson })) ?? (await actImportWorkflow(importJson));
+                        if (r.ok) setImportJson('');
+                        return r;
+                      })}
+                    >
+                      {isEn ? 'Import' : '导入'}
+                    </button>
+                  </div>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setCreating(false)} disabled={pending}>
+                      {isEn ? 'Cancel' : '取消'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={pending || !form.name.trim() || !form.persona.trim()}
+                      title={!form.persona.trim() ? (isEn ? 'Role description required: AI uses it to decide whom to dispatch' : '职责说明必填：AI 靠它决定对话里该派谁') : undefined}
+                      onClick={() =>
+                        simple(async () => {
+                          let steps: unknown;
+                          try {
+                            steps = JSON.parse(form.steps);
+                          } catch {
+                            return { ok: false, error: isEn ? 'Steps is not valid JSON' : '步骤不是合法的 JSON' };
+                          }
+                          const r = (await goApp('workflows/create', { ...form, steps })) ?? (await actCreateWorkflow({ ...form, steps }));
+                          if (r.ok) {
+                            setCreating(false);
+                            setForm({ name: '', description: '', persona: '', emoji: '🧩', steps: SAMPLE_STEPS });
+                          }
+                          return r;
+                        })
+                      }
+                    >
+                      {isEn ? 'Save Template' : '保存模板'}
+                    </button>
+                  </div>
+                </>
+              }
+            >
+              <div className="row wrap" style={{ gap: 8, padding: '10px 12px', background: 'var(--brand-soft)', borderRadius: 10 }}>
+                <span className="small" style={{ flexShrink: 0, alignSelf: 'center', fontWeight: 600 }}>{isEn ? '✨ In a hurry?' : '✨ 懒得配？'}</span>
+                <input
+                  className="input input-sm"
+                  placeholder={isEn ? 'Describe your desired agent in one sentence, e.g., Pick a top topic daily, draft a long Zhihu article with cover' : '一句话说你想要的智能体，例：每天挑一条选题写成知乎长文并配图'}
+                  value={aiWish}
+                  onChange={(e) => setAiWish(e.target.value)}
+                  style={{ flex: 1, minWidth: 200 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!aiWish.trim()}
+                  onClick={() => {
+                    window.location.href = `/assistant?goal=${encodeURIComponent(isEn ? `Draft an agent for me using draft_workflow: ${aiWish.trim()}. Please specify the steps, persona, and name, and wait for my confirmation when drafted.` : `用 draft_workflow 帮我起草一个智能体：${aiWish.trim()}。步骤、职责说明、名字都由你拟好，起草完等我确认`)}`;
+                  }}
+                >
+                  {isEn ? 'Generate with AI' : '让 AI 生成'}
+                </button>
+              </div>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <input className="input" placeholder={isEn ? 'Template Name' : '模板名'} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={{ maxWidth: 200 }} />
+                <input className="input" placeholder={isEn ? 'Emoji' : 'emoji'} value={form.emoji} onChange={(e) => setForm({ ...form, emoji: e.target.value })} style={{ maxWidth: 80 }} />
+                <input className="input" placeholder={isEn ? 'One-line description' : '一句话说明'} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ flex: 1, minWidth: 200 }} />
+              </div>
               <input
                 className="input"
                 placeholder={isEn ? 'Role: when to dispatch this agent (required for AI auto-dispatch in chat)' : '职责：什么时候该派它上（写了 AI 才会在对话里主动派它）'}
                 value={form.persona}
                 onChange={(e) => setForm({ ...form, persona: e.target.value })}
-                style={{ flex: 1, minWidth: 260 }}
               />
-            </div>
-            <textarea
-              className="textarea"
-              rows={8}
-              value={form.steps}
-              onChange={(e) => setForm({ ...form, steps: e.target.value })}
-              style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5 }}
-            />
-            {isEn ? (
-              <div className="small muted">
-                Step types: <code>topic</code>(count) · <code>draft</code>(platform/topicId) · <code>skill</code>(slug) ·{' '}
-                <code>cover</code>(styleKey/specKey) · <code>illustration</code>(count) · <code>publish</code>(platforms) ·{' '}
-                <code>analyze</code>(target: performance/rivals/readers) · <code>notify</code>(title).{' '}
-                <code>analyze</code> inspects existing data for a brief, <code>notify</code> pushes results to your configured webhook bot.{' '}
-                Max 10 steps; <code>publish</code> only creates a publish plan without sending.
-              </div>
-            ) : (
-              <div className="small muted">
-                步骤类型：<code>topic</code>(count) · <code>draft</code>(platform/topicId) · <code>skill</code>(slug) ·
-                <code>cover</code>(styleKey/specKey) · <code>illustration</code>(count) · <code>publish</code>(platforms) ·
-                <code>analyze</code>(target: performance/rivals/readers) · <code>notify</code>(title)。
-                {' '}<code>analyze</code> 看一眼已有数据出一份简报，<code>notify</code> 把结果推到你配好的群机器人——
-                两个连起来就是「每天自动看一眼、有事说一声」。
-                最多 10 步；<code>publish</code> 只建发布计划，不会真的发出去。
-              </div>
-            )}
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={pending || !form.name.trim() || !form.persona.trim()}
-                title={!form.persona.trim() ? (isEn ? 'Role description required: AI uses it to decide whom to dispatch' : '职责说明必填：AI 靠它决定对话里该派谁') : undefined}
-                onClick={() =>
-                  simple(async () => {
-                    let steps: unknown;
-                    try {
-                      steps = JSON.parse(form.steps);
-                    } catch {
-                      return { ok: false, error: isEn ? 'Steps is not valid JSON' : '步骤不是合法的 JSON' };
-                    }
-                    const r = (await goApp('workflows/create', { ...form, steps })) ?? (await actCreateWorkflow({ ...form, steps }));
-                    if (r.ok) {
-                      setCreating(false);
-                      setForm({ name: '', description: '', persona: '', emoji: '🧩', steps: SAMPLE_STEPS });
-                    }
-                    return r;
-                  })
-                }
-              >
-                {isEn ? 'Save Template' : '保存模板'}
-              </button>
-              <input
-                className="input"
-                placeholder={isEn ? 'Or paste template JSON shared by others' : '或粘贴别人分享的模板 JSON'}
-                value={importJson}
-                onChange={(e) => setImportJson(e.target.value)}
-                style={{ flex: 1, minWidth: 200 }}
+              <textarea
+                className="textarea"
+                rows={7}
+                value={form.steps}
+                onChange={(e) => setForm({ ...form, steps: e.target.value })}
+                style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5 }}
               />
-              <button
-                className="btn btn-sm"
-                disabled={pending || !importJson.trim()}
-                onClick={() => simple(async () => {
-                  const r = (await goApp('workflows/import', { json: importJson })) ?? (await actImportWorkflow(importJson));
-                  if (r.ok) setImportJson('');
-                  return r;
-                })}
-              >
-                {isEn ? 'Import' : '导入'}
-              </button>
-            </div>
-          </div>
+              {isEn ? (
+                <div className="small muted" style={{ lineHeight: 1.6 }}>
+                  Step types: <code>topic</code>(count) · <code>draft</code>(platform/topicId) · <code>skill</code>(slug) ·{' '}
+                  <code>cover</code>(styleKey/specKey) · <code>illustration</code>(count) · <code>publish</code>(platforms) ·{' '}
+                  <code>analyze</code>(target: performance/rivals/readers) · <code>notify</code>(title).{' '}
+                  Max 10 steps; <code>publish</code> only creates a publish plan without sending.
+                </div>
+              ) : (
+                <div className="small muted" style={{ lineHeight: 1.6 }}>
+                  步骤类型：<code>topic</code>(count) · <code>draft</code>(platform/topicId) · <code>skill</code>(slug) ·
+                  <code>cover</code>(styleKey/specKey) · <code>illustration</code>(count) · <code>publish</code>(platforms) ·
+                  <code>analyze</code>(target: performance/rivals/readers) · <code>notify</code>(title)。
+                  最多 10 步；<code>publish</code> 只建发布计划，不会真的发出去。
+                </div>
+              )}
+            </DialogCard>
           </Overlay>
         )}
 

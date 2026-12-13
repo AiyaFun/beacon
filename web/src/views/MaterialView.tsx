@@ -47,7 +47,7 @@ export function MaterialView() {
   const byType = (t: string) => items.filter((m) => m.type === t).length;
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={isEn ? 'Memory & Materials' : '记忆与素材'}
         hint={
@@ -96,7 +96,7 @@ export function MaterialView() {
       >
         <MaterialEditor items={items} />
       </Card>
-    </>
+    </div>
   );
 }
 

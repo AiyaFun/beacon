@@ -41,27 +41,62 @@ func (a *App) v1BrowserTasksPost(w http.ResponseWriter, r *http.Request, _ map[s
 		httpx.JSON(w, 400, map[string]any{"ok": false, "error": "kind 不在白名单（collect_competitor/collect_self_*/open_and_read）"})
 		return
 	}
+	kind := body.Kind
 	payload := map[string]any{}
-	switch body.Kind {
+	recipePlatforms := map[string]bool{"weibo": true, "kuaishou": true, "zhihu": true, "toutiao": true, "baijiahao": true}
+	backendSelfPlatforms := map[string]bool{"douyin": true, "xiaohongshu": true, "bilibili": true, "shipinhao": true, "wechat": true}
+	switch kind {
 	case "open_and_read":
 		if !executor.IsReadAllowed(body.URL) {
 			httpx.JSON(w, 400, map[string]any{"ok": false, "error": "这个网址不在允许打开的站点清单里"})
 			return
 		}
 		payload["url"] = body.URL
-	case "collect_competitor":
+	case "collect_competitor", "collect_competitor_recipe":
 		rows, _ := a.Store.ListCompetitors(r.Context(), p.WorkspaceID)
 		found := ""
+		foundPlat := ""
 		for _, c := range rows {
 			if body.Competitor != "" && (c.ID == body.Competitor || c.Name == body.Competitor || c.Handle == body.Competitor) {
 				found = c.ID
+				foundPlat = c.Platform
+				break
 			}
 		}
 		if found == "" {
 			httpx.JSON(w, 400, map[string]any{"ok": false, "error": "competitor 必须是在监控列表里的竞对（id/名字/handle 精确匹配）"})
 			return
 		}
+		if kind == "collect_competitor" && recipePlatforms[foundPlat] {
+			kind = "collect_competitor_recipe"
+		}
 		payload["competitorId"] = found
+		if foundPlat != "" {
+			payload["platform"] = foundPlat
+		}
+	case "collect_self_profile", "collect_self_backend", "collect_self_recipe":
+		plat := body.Platform
+		if kind == "collect_self_profile" {
+			if backendSelfPlatforms[plat] {
+				kind = "collect_self_backend"
+			} else if recipePlatforms[plat] {
+				kind = "collect_self_recipe"
+			}
+		}
+		if plat != "" {
+			payload["platform"] = plat
+		}
+		if accs, err := a.Store.ListAccounts(r.Context(), p.WorkspaceID); err == nil {
+			for _, acc := range accs {
+				if acc.Platform == plat || (plat == "" && acc.ID == p.AccountID) {
+					payload["accountId"] = acc.ID
+					if acc.Handle != "" {
+						payload["handle"] = acc.Handle
+					}
+					break
+				}
+			}
+		}
 	default:
 		if body.Platform != "" {
 			payload["platform"] = body.Platform
@@ -75,7 +110,7 @@ func (a *App) v1BrowserTasksPost(w http.ResponseWriter, r *http.Request, _ map[s
 		httpx.JSON(w, 501, map[string]any{"ok": false, "error": "浏览器任务队列未组装"})
 		return
 	}
-	id, reused, err := creator.CreateBrowserTask(r.Context(), p.WorkspaceID, body.Kind, payload, "api")
+	id, reused, err := creator.CreateBrowserTask(r.Context(), p.WorkspaceID, kind, payload, "api")
 	if err != nil {
 		httpx.JSON(w, 500, map[string]any{"ok": false, "error": "排队失败"})
 		return

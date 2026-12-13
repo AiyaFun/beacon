@@ -41,7 +41,6 @@ export function PublishChannelCard({
     <Card
       title={isEn ? 'Publishing Channels · Official APIs' : '发布通道 · 官方接口'}
       sub={isEn ? 'Once configured, "One-Click Publish" to these two platforms can be performed directly by the server; other platforms use the extension or manual posting.' : '填了之后，「一键发布」这两个平台可以由服务端直接发；其余平台走插件半自动或手动'}
-      style={{ marginBottom: 16 }}
     >
       <ChannelRow
         platform="wechat"

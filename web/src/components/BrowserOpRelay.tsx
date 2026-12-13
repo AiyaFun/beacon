@@ -120,51 +120,47 @@ export function BrowserOpRelay() {
     <div
       role="status"
       aria-live="polite"
-      style={{
-        position: 'fixed', right: 16, bottom: 16, zIndex: 900, width: collapsed ? 'auto' : 340,
-        background: 'var(--card, #fff)', border: '1px solid var(--border, #e5e5e5)', borderRadius: 12,
-        boxShadow: '0 8px 28px rgba(0,0,0,.14)', padding: 12, fontSize: 13, color: 'var(--text, #222)',
-      }}
+      className={`op-relay-card${collapsed ? ' is-collapsed' : ''}`}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ width: 8, height: 8, borderRadius: 999, background: '#f26b3a', flexShrink: 0 }} />
+      <div className="row" style={{ gap: 8 }}>
+        <span className="op-relay-dot" />
         <b style={{ flex: 1, fontSize: 13 }}>
           AI 正在你的浏览器里操作
-          <span style={{ fontWeight: 400, opacity: 0.7 }}>（第 {session.steps} 步）</span>
+          <span className="muted" style={{ fontWeight: 400 }}>（第 {session.steps} 步）</span>
         </b>
-        <button type="button" onClick={() => setCollapsed((c) => !c)} className="btn-ghost" style={{ fontSize: 12, padding: '2px 6px' }}>
+        <button type="button" onClick={() => setCollapsed((c) => !c)} className="btn btn-xs btn-ghost">
           {collapsed ? '展开' : '收起'}
         </button>
       </div>
 
       {!collapsed && (
         <>
-          <div style={{ opacity: 0.7, fontSize: 12, margin: '4px 0 8px' }}>{session.origin}</div>
-          <ol style={{ margin: 0, padding: '0 0 0 16px', maxHeight: 150, overflowY: 'auto' }}>
+          <div className="small muted" style={{ margin: '4px 0 8px' }}>{session.origin}</div>
+          <ol className="small" style={{ margin: 0, padding: '0 0 0 18px', maxHeight: 150, overflowY: 'auto', lineHeight: 1.6 }}>
             {log.map((e, i) => (
-              <li key={`${e.at}-${i}`} style={{ marginBottom: 3, color: e.ok ? 'inherit' : 'var(--danger, #c33)' }}>
-                {e.what}{e.note ? <span style={{ opacity: 0.7 }}>（{e.note}）</span> : null}
+              <li key={`${e.at}-${i}`} style={{ marginBottom: 3, color: e.ok ? 'inherit' : 'var(--red)' }}>
+                {e.what}{e.note ? <span className="muted">（{e.note}）</span> : null}
               </li>
             ))}
           </ol>
 
           {/* 不可逆动作：插件没点，停在这里。**默认让他自己点**，「替我点」要他主动选 */}
           {waiting ? (
-            <div style={{ marginTop: 10, padding: 8, border: '1px solid var(--border, #e5e5e5)', borderRadius: 8, background: 'var(--bg-soft, #faf7f4)' }}>
-              <div style={{ marginBottom: 6 }}>
+            <div className="op-relay-confirm">
+              <div className="small" style={{ marginBottom: 8 }}>
                 差最后一下：<b>「{waiting.label}」</b>是不可逆的动作，我不替你点。
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn-primary" style={{ fontSize: 12 }} onClick={() => post({ action: 'abort', reason: '用户选择自己点' })}>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <button type="button" className="btn btn-xs btn-primary" onClick={() => post({ action: 'abort', reason: '用户选择自己点' })}>
                   我自己点（推荐）
                 </button>
-                <button type="button" className="btn-ghost" style={{ fontSize: 12 }} onClick={() => post({ action: 'confirm' })}>
+                <button type="button" className="btn btn-xs" onClick={() => post({ action: 'confirm' })}>
                   确认，替我点这一下
                 </button>
               </div>
             </div>
           ) : (
-            <button type="button" className="btn-ghost" style={{ marginTop: 8, fontSize: 12 }} onClick={() => post({ action: 'abort', reason: '用户点了停止' })}>
+            <button type="button" className="btn btn-xs btn-ghost" style={{ marginTop: 8 }} onClick={() => post({ action: 'abort', reason: '用户点了停止' })}>
               停止操作
             </button>
           )}

@@ -110,7 +110,7 @@ export default function HotlistsView() {
   }
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={dict.intel.pageTitle}
         hint={isEn ? dict.intel.pageHint : `${HOT_SOURCES.length}${dict.intel.pageHint}`}
@@ -122,19 +122,24 @@ export default function HotlistsView() {
           </span>
         }
         action={
-          isGuest ? (
-            <Link href="/login" className="btn btn-primary btn-sm">
-              {dict.intel.loginToFetch}
+          <div className="row" style={{ gap: 8 }}>
+            <Link href="/topics" className="btn btn-sm">
+              {isEn ? 'Topic Engine →' : '挑选题引擎 →'}
             </Link>
-          ) : (
-            <ActionButton action={actIngestHot} primary loadingText={dict.intel.fetching}>
-              {dict.intel.reFetch}
-            </ActionButton>
-          )
+            {isGuest ? (
+              <Link href="/login" className="btn btn-primary btn-sm">
+                {dict.intel.loginToFetch}
+              </Link>
+            ) : (
+              <ActionButton action={actIngestHot} primary loadingText={dict.intel.fetching}>
+                {dict.intel.reFetch}
+              </ActionButton>
+            )}
+          </div>
         }
       />
 
-      <Card id="hotfit-card-root" style={{ marginBottom: 16 }}>
+      <Card id="hotfit-card-root">
         <HotFitAnalyzer
           options={hotOptions}
           quickPills={quickPills}
@@ -145,7 +150,7 @@ export default function HotlistsView() {
       </Card>
 
       {clusters.length > 0 && (
-        <Card title={dict.intel.clusterTitle} sub={dict.intel.clusterSub} style={{ marginBottom: 16 }}>
+        <Card title={dict.intel.clusterTitle} sub={dict.intel.clusterSub}>
           <div className="grid grid-3">
             {clusters.map((c) => {
               const sources = Array.isArray(c.sources) ? c.sources : parseJson<string[]>(c.sources, []);
@@ -210,6 +215,6 @@ export default function HotlistsView() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

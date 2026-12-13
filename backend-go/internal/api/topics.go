@@ -120,14 +120,40 @@ func (a *App) topicsAccept(w http.ResponseWriter, r *http.Request, _ map[string]
 		return
 	}
 	var body struct {
-		TopicID string `json:"topicId"`
+		ID          string `json:"id"`
+		TopicID     string `json:"topicId"`
+		Platform    string `json:"platform"`
+		CreateDraft bool   `json:"createDraft"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	tid := firstNonEmpty(body.TopicID, body.ID)
 	ss, ok := a.webAppStore(w)
 	if !ok {
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"ok": a.topicsAcceptOne(r, s, ss, body.TopicID)})
+	accepted := a.topicsAcceptOne(r, s, ss, tid)
+	resp := map[string]any{"ok": accepted}
+	if accepted && (body.CreateDraft || strings.TrimSpace(body.Platform) != "") {
+		if ds, ok2 := a.Store.(store.StudioDraftStore); ok2 {
+			if topic, _ := ss.GetTopic(r.Context(), s.AccountID, tid); topic != nil {
+				plat := strings.TrimSpace(body.Platform)
+				if plat == "" {
+					if st, ok3 := a.Store.(store.StudioStore); ok3 {
+						if plats, _, _ := st.AccountPersonaPlatforms(r.Context(), s.AccountID); len(plats) > 0 {
+							plat = plats[0]
+						}
+					}
+				}
+				if plat == "" {
+					plat = "xiaohongshu"
+				}
+				if draftID, err := ds.CreateDraftForTopic(r.Context(), s.AccountID, topic.ID, topic.Title, plat); err == nil && draftID != "" {
+					resp["draftId"] = draftID
+				}
+			}
+		}
+	}
+	httpx.JSON(w, 200, resp)
 }
 
 func (a *App) topicsReject(w http.ResponseWriter, r *http.Request, _ map[string]string) {

@@ -153,6 +153,129 @@ func (c *Client) ExchangeCode(ctx context.Context, code, codeVerifier, redirectU
 	return nil, errors.New("missing access_token in platform response")
 }
 
+// APIError 表示云磁统一账号平台返回的业务错误（保留 HTTP 状态码、reason 与可读文案）。
+type APIError struct {
+	Status  int
+	Reason  string
+	Message string
+}
+
+func (e *APIError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	if e.Reason != "" {
+		return e.Reason
+	}
+	return fmt.Sprintf("platform error (%d)", e.Status)
+}
+
+// SendLoginCode 通过云磁统一账号中心发送手机短信或邮箱验证码。
+// kind 取 "phone" 或 "email"；clientIP 可选，透传给平台便于按用户限流。
+func (c *Client) SendLoginCode(ctx context.Context, kind, account, clientIP string) (string, error) {
+	path := "/v1/auth/sms/send"
+	payload := map[string]string{"app_id": c.appID, "phone": account}
+	if kind == "email" {
+		path = "/v1/auth/email/send"
+		payload = map[string]string{"app_id": c.appID, "email": account}
+	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, "POST", c.issuer+path, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if clientIP != "" {
+		req.Header.Set("X-Forwarded-For", clientIP)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return "", err
+	}
+	var resp struct {
+		Code    int    `json:"code"`
+		Reason  string `json:"reason"`
+		Message string `json:"message"`
+		Data    struct {
+			Code string `json:"code"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(raw, &resp)
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		msg := resp.Message
+		if msg == "" {
+			msg = fmt.Sprintf("发送验证码失败 (%d)", res.StatusCode)
+		}
+		return "", &APIError{Status: res.StatusCode, Reason: resp.Reason, Message: msg}
+	}
+	return resp.Data.Code, nil
+}
+
+// LoginWithCode 通过云磁统一账号中心验证手机或邮箱验证码，返回平台 access token。
+// kind 取 "phone" 或 "email"。
+func (c *Client) LoginWithCode(ctx context.Context, kind, account, code, userAgent, clientIP string) (*TokenResponse, error) {
+	path := "/v1/auth/login/phone"
+	payload := map[string]any{
+		"app_id": c.appID,
+		"phone":  account,
+		"code":   code,
+		"device": map[string]string{
+			"device_id":   "beacon-web",
+			"platform":    "web",
+			"device_name": "Beacon Web",
+		},
+	}
+	if kind == "email" {
+		path = "/v1/auth/login/email"
+		delete(payload, "phone")
+		payload["email"] = account
+	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, "POST", c.issuer+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
+	if clientIP != "" {
+		req.Header.Set("X-Forwarded-For", clientIP)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Code    int           `json:"code"`
+		Reason  string        `json:"reason"`
+		Message string        `json:"message"`
+		Data    TokenResponse `json:"data"`
+	}
+	_ = json.Unmarshal(raw, &resp)
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		msg := resp.Message
+		if msg == "" {
+			msg = fmt.Sprintf("登录失败 (%d)", res.StatusCode)
+		}
+		return nil, &APIError{Status: res.StatusCode, Reason: resp.Reason, Message: msg}
+	}
+	if resp.Data.AccessToken == "" {
+		return nil, errors.New("missing access_token in platform response")
+	}
+	return &resp.Data, nil
+}
+
 // UserProfile /v1/me 返回的个人资料
 type UserProfile struct {
 	UID       string `json:"uid"`

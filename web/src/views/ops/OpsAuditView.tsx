@@ -1,10 +1,11 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { PageHead, Card, Empty } from '@/components/ui';
+import { Card, Empty } from '@/components/ui';
+import { OpsShell } from '@/components/OpsShell';
 import { fmtDateTime } from '@/lib/format';
-import { OpsNav } from '../../app/(ops)/OpsNav';
 import NotFound from '@/components/NotFound';
 
 export default function OpsAuditView() {
@@ -51,23 +52,11 @@ export default function OpsAuditView() {
   }
 
   return (
-    <div className="ops-shell" style={{ padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
-      <header className="ops-header" style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 16 }}>{isEn ? 'Beacon · Ops Console' : '烽火台 · 平台运维台'}</strong>
-        <span className="badge badge-red">{isEn ? 'Cross-Tenant' : '跨租户 · 平台级'}</span>
-        <OpsNav />
-        <Link className="btn btn-sm btn-ghost" href="/" style={{ marginLeft: 'auto' }}>
-          {isEn ? 'Back to App' : '返回前台'}
-        </Link>
-      </header>
-
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <PageHead
-        title={isEn ? 'Audit Logs' : '平台审计日志'}
-        desc={isEn ? 'Immutable trail of administrative actions' : '所有运维人员操作全程记录留痕'}
-      />
-
+    <OpsShell
+      title={isEn ? 'Audit Logs' : '平台审计日志'}
+      hint={isEn ? 'Immutable trail of administrative actions' : '所有运维人员操作全程记录留痕'}
+      error={error}
+    >
       <Card title={isEn ? 'Log Entries' : '日志明细'}>
         {logs.length === 0 ? (
           <Empty text={isEn ? 'No logs yet.' : '暂无日志'} />
@@ -88,9 +77,13 @@ export default function OpsAuditView() {
                   <tr key={l.id}>
                     <td>{fmtDateTime(l.createdAt)}</td>
                     <td>{l.actorName || l.actorId}</td>
-                    <td><span className="badge badge-brand">{l.action}</span></td>
+                    <td>
+                      <span className="badge badge-brand">{l.action}</span>
+                    </td>
                     <td>{l.targetLabel || l.targetId}</td>
-                    <td><code>{typeof l.detail === 'object' ? JSON.stringify(l.detail) : l.detail}</code></td>
+                    <td>
+                      <code>{typeof l.detail === 'object' ? JSON.stringify(l.detail) : l.detail}</code>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -98,6 +91,6 @@ export default function OpsAuditView() {
           </div>
         )}
       </Card>
-    </div>
+    </OpsShell>
   );
 }

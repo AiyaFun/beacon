@@ -1,11 +1,18 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"html"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
 
 	"iyunci.cn/beacon/internal/httpx"
+	"iyunci.cn/beacon/internal/secrets"
 	"iyunci.cn/beacon/internal/store"
 )
 
@@ -72,11 +79,23 @@ func (a *App) publishPlanCreate(w http.ResponseWriter, r *http.Request, _ map[st
 	if !ok {
 		return
 	}
+	type platformOverride struct {
+		Title        string   `json:"title"`
+		Content      string   `json:"content"`
+		Tags         []string `json:"tags"`
+		Topics       []string `json:"topics"`
+		FirstComment string   `json:"firstComment"`
+		Style        string   `json:"style"`
+		CoverURL     string   `json:"coverUrl"`
+		CoverRatio   string   `json:"coverRatio"`
+		CoverFormat  string   `json:"coverFormat"`
+	}
 	var body struct {
-		DraftID       string   `json:"draftId"`
-		Platforms     []string `json:"platforms"`
-		AIGCConfirmed bool     `json:"aigcConfirmed"`
-		CoverAssetID  *string  `json:"coverAssetId"`
+		DraftID       string                      `json:"draftId"`
+		Platforms     []string                    `json:"platforms"`
+		AIGCConfirmed bool                        `json:"aigcConfirmed"`
+		CoverAssetID  *string                     `json:"coverAssetId"`
+		Overrides     map[string]platformOverride `json:"overrides"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if !body.AIGCConfirmed {
@@ -108,7 +127,24 @@ func (a *App) publishPlanCreate(w http.ResponseWriter, r *http.Request, _ map[st
 	tasks := []store.PlanTaskSeed{}
 	for _, plat := range plats {
 		title, content, usedBase := draft.Title, draft.Content, false
-		if draft.Platform != plat {
+		var tags, topics []string
+		var firstComment, style, coverURL, coverRatio, coverFormat string
+		if ov, ok := body.Overrides[plat]; ok && (strings.TrimSpace(ov.Title) != "" || strings.TrimSpace(ov.Content) != "") {
+			if strings.TrimSpace(ov.Title) != "" {
+				title = strings.TrimSpace(ov.Title)
+			}
+			if strings.TrimSpace(ov.Content) != "" {
+				content = strings.TrimSpace(ov.Content)
+			}
+			tags = ov.Tags
+			topics = ov.Topics
+			firstComment = strings.TrimSpace(ov.FirstComment)
+			style = strings.TrimSpace(ov.Style)
+			coverURL = strings.TrimSpace(ov.CoverURL)
+			coverRatio = strings.TrimSpace(ov.CoverRatio)
+			coverFormat = strings.TrimSpace(ov.CoverFormat)
+			usedBase = false
+		} else if draft.Platform != plat {
 			found := false
 			for _, ch := range draft.Children {
 				if ch.Platform == plat && strings.TrimSpace(ch.Content) != "" {
@@ -119,12 +155,34 @@ func (a *App) publishPlanCreate(w http.ResponseWriter, r *http.Request, _ map[st
 			if !found {
 				usedBase = true
 			}
+			if ov, ok := body.Overrides[plat]; ok {
+				tags = ov.Tags
+				topics = ov.Topics
+				firstComment = strings.TrimSpace(ov.FirstComment)
+				style = strings.TrimSpace(ov.Style)
+				coverURL = strings.TrimSpace(ov.CoverURL)
+				coverRatio = strings.TrimSpace(ov.CoverRatio)
+				coverFormat = strings.TrimSpace(ov.CoverFormat)
+			}
+		} else if ov, ok := body.Overrides[plat]; ok {
+			tags = ov.Tags
+			topics = ov.Topics
+			firstComment = strings.TrimSpace(ov.FirstComment)
+			style = strings.TrimSpace(ov.Style)
+			coverURL = strings.TrimSpace(ov.CoverURL)
+			coverRatio = strings.TrimSpace(ov.CoverRatio)
+			coverFormat = strings.TrimSpace(ov.CoverFormat)
 		}
 		cover := body.CoverAssetID
 		if cover == nil {
 			cover = draft.CoverAssetID
 		}
-		tasks = append(tasks, store.PlanTaskSeed{Platform: plat, Channel: publishChannelOf(plat), Title: title, Content: content, UsedBaseDraft: usedBase, CoverAssetID: cover})
+		tasks = append(tasks, store.PlanTaskSeed{
+			Platform: plat, Channel: publishChannelOf(plat), Title: title, Content: content,
+			UsedBaseDraft: usedBase, CoverAssetID: cover,
+			Tags: tags, Topics: topics, FirstComment: firstComment, Style: style,
+			CoverURL: coverURL, CoverRatio: coverRatio, CoverFormat: coverFormat,
+		})
 	}
 	planID, err := ws.PlanCreateFull(r.Context(), s.WorkspaceID, s.AccountID, s.MemberID, draft.ID, tasks)
 	if err != nil {
@@ -144,15 +202,31 @@ func (a *App) publishPlanRead(w http.ResponseWriter, r *http.Request, _ map[stri
 		return
 	}
 	var body struct {
-		PlanID string `json:"planId"`
+		PlanID  string `json:"planId"`
+		DraftID string `json:"draftId"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	plans, err := rs.PublishPlansFull(r.Context(), s.WorkspaceID, s.AccountID, "", body.PlanID, 1)
-	if err != nil || len(plans) == 0 || plans[0].ID != body.PlanID {
-		httpx.JSON(w, 200, map[string]any{"ok": false, "error": "发布计划不存在"})
+	if body.PlanID != "" {
+		plans, err := rs.PublishPlansFull(r.Context(), s.WorkspaceID, s.AccountID, "", body.PlanID, 1)
+		if err != nil || len(plans) == 0 || plans[0].ID != body.PlanID {
+			httpx.JSON(w, 200, map[string]any{"ok": false, "error": "发布计划不存在"})
+			return
+		}
+		httpx.JSON(w, 200, map[string]any{"ok": true, "plan": planView(plans[0])})
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"ok": true, "plan": planView(plans[0])})
+	if body.DraftID != "" {
+		plans, err := rs.PublishPlansFull(r.Context(), s.WorkspaceID, s.AccountID, "", "", 20)
+		if err == nil {
+			for _, pl := range plans {
+				if pl.DraftID == body.DraftID {
+					httpx.JSON(w, 200, map[string]any{"ok": true, "plan": planView(pl)})
+					return
+				}
+			}
+		}
+	}
+	httpx.JSON(w, 200, map[string]any{"ok": false, "error": "发布计划不存在"})
 }
 
 // publishAPIRun 直发：闸序 = 权限/演示 → 任务在本区且 channel=api → 闸门开启 → 渠道已接 → claim 防双发 → 执行 → 落状态。
@@ -185,8 +259,14 @@ func (a *App) publishAPIRun(w http.ResponseWriter, r *http.Request, _ map[string
 	}
 	publisher := apiPublisherOverride
 	if publisher == nil {
-		httpx.JSON(w, 200, map[string]any{"ok": false, "error": "直发渠道尚未接入（代码就绪，真发须测试号联调并经批准）"})
-		return
+		if task.Platform == "wechat" {
+			publisher = func(tk *store.RunTask, submit bool) apiPublishResult {
+				return a.runWechatDraftPublish(r.Context(), s.AccountID, tk, submit)
+			}
+		} else {
+			httpx.JSON(w, 200, map[string]any{"ok": false, "error": "直发渠道尚未接入（当前仅公众号草稿箱已接官方 API）"})
+			return
+		}
 	}
 	claimed, err := ws.PlanTaskClaim(r.Context(), task.ID, "claim:api-run")
 	if err != nil || !claimed {
@@ -224,4 +304,88 @@ func (a *App) publishAPIRun(w http.ResponseWriter, r *http.Request, _ map[string
 		note = "已写进公众号草稿箱并提交群发。微信侧要排队/审核，发出后把文章链接贴回来即可开始回流数据。"
 	}
 	httpx.JSON(w, 200, map[string]any{"ok": true, "note": note})
+}
+
+func markdownToWechatHTML(md string) string {
+	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
+	var sb strings.Builder
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if t == "" {
+			continue
+		}
+		if strings.HasPrefix(t, "## ") {
+			sb.WriteString("<h2>" + html.EscapeString(strings.TrimPrefix(t, "## ")) + "</h2>")
+		} else if strings.HasPrefix(t, "# ") {
+			sb.WriteString("<h1>" + html.EscapeString(strings.TrimPrefix(t, "# ")) + "</h1>")
+		} else {
+			sb.WriteString("<p>" + html.EscapeString(t) + "</p>")
+		}
+	}
+	return sb.String()
+}
+
+// runWechatDraftPublish 调用微信公众平台官方 stable_token + draft/add 写入草稿箱。
+func (a *App) runWechatDraftPublish(ctx context.Context, accountID string, task *store.RunTask, _ bool) apiPublishResult {
+	credStore, ok := a.Store.(interface {
+		PublishCredSecret(ctx context.Context, accountID, platform string) (appID, secretEnc string, found bool, err error)
+	})
+	if !ok {
+		return apiPublishResult{Error: "公众号凭证存储未接线"}
+	}
+	appID, secretEnc, found, err := credStore.PublishCredSecret(ctx, accountID, "wechat")
+	if err != nil || !found || strings.TrimSpace(appID) == "" || strings.TrimSpace(secretEnc) == "" {
+		return apiPublishResult{Error: "未配置公众号 AppID / AppSecret，请先到「设置 · 接入与密钥」配置并验证"}
+	}
+	appSecret, err := secrets.Decrypt(secretEnc, a.Cfg.MasterKey, a.Cfg.IsProd())
+	if err != nil || strings.TrimSpace(appSecret) == "" {
+		return apiPublishResult{Error: "公众号 AppSecret 解密失败，请重新保存凭证"}
+	}
+	cl := &http.Client{Timeout: 15 * time.Second}
+	tokPayload, _ := json.Marshal(map[string]any{
+		"grant_type": "client_credential", "appid": appID, "secret": appSecret, "force_refresh": false,
+	})
+	tokReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.weixin.qq.com/cgi-bin/stable_token", bytes.NewReader(tokPayload))
+	tokReq.Header.Set("Content-Type", "application/json")
+	tokRes, err := cl.Do(tokReq)
+	if err != nil {
+		return apiPublishResult{Error: "获取微信 access_token 失败：" + err.Error()}
+	}
+	defer tokRes.Body.Close()
+	var tokOut struct {
+		AccessToken string `json:"access_token"`
+		ErrCode     int    `json:"errcode"`
+		ErrMsg      string `json:"errmsg"`
+	}
+	_ = json.NewDecoder(tokRes.Body).Decode(&tokOut)
+	if tokOut.AccessToken == "" {
+		return apiPublishResult{Error: fmt.Sprintf("微信鉴权失败(%d)：%s", tokOut.ErrCode, tokOut.ErrMsg)}
+	}
+	digest := truncRunes(strings.ReplaceAll(task.Content, "\n", " "), 100)
+	draftPayload, _ := json.Marshal(map[string]any{
+		"articles": []map[string]any{{
+			"title":             truncRunes(task.Title, 64),
+			"content":           markdownToWechatHTML(task.Content),
+			"digest":            digest,
+			"need_open_comment": 1,
+		}},
+	})
+	draftURL := "https://api.weixin.qq.com/cgi-bin/draft/add?access_token=" + url.QueryEscape(tokOut.AccessToken)
+	draftReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, draftURL, bytes.NewReader(draftPayload))
+	draftReq.Header.Set("Content-Type", "application/json")
+	draftRes, err := cl.Do(draftReq)
+	if err != nil {
+		return apiPublishResult{Error: "写入公众号草稿箱失败：" + err.Error()}
+	}
+	defer draftRes.Body.Close()
+	var draftOut struct {
+		MediaID string `json:"media_id"`
+		ErrCode int    `json:"errcode"`
+		ErrMsg  string `json:"errmsg"`
+	}
+	_ = json.NewDecoder(draftRes.Body).Decode(&draftOut)
+	if draftOut.MediaID == "" {
+		return apiPublishResult{Error: fmt.Sprintf("公众号草稿箱返回异常(%d)：%s", draftOut.ErrCode, draftOut.ErrMsg)}
+	}
+	return apiPublishResult{OK: true, MediaID: draftOut.MediaID}
 }

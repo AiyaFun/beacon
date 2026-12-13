@@ -42,7 +42,7 @@ type MediaRec struct {
 
 type MediaCreateRec struct {
 	WorkspaceID, Kind, Mime string
-	AccountID, Label        *string
+	AccountID, DraftID, Label *string
 	Meta                    string
 	Data                    []byte
 	Encrypted               bool

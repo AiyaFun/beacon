@@ -8,6 +8,8 @@ import { HELP_ROUTES, navPathLabel } from '@/lib/nav';
 import { useI18n } from '@/lib/i18n';
 import { PrivacyCard } from '../app/(app)/settings/PrivacyCard';
 import { HubHeader } from '@/components/HubHeader';
+import { SupportTabs } from '@/components/MergedGroupTabs';
+import { PageTabs } from '@/components/PageTabs';
 import { WhatsNewCard } from '@/components/WhatsNewCard';
 import { getPlatformToken } from '@/lib/push';
 
@@ -157,32 +159,12 @@ export default function HelpView() {
   const commands = isEn ? COMMANDS_EN : COMMANDS_ZH;
   const topicSources = isEn ? TOPIC_SOURCES_EN : TOPIC_SOURCES_ZH;
 
-  return (
-    <>
-      <HubHeader
-        title={isEn ? 'Help & Documentation' : '使用帮助'}
-        hint={isEn ? '10 minutes on day one to get started, then spend your time creating' : '第一天 10 分钟跑通，之后只需要花在创作上'}
-        action={
-          <button
-            type="button"
-            onClick={() => {
-              const token = getPlatformToken();
-              const url = token ? `https://id.iyunci.cn/support?app_id=beacon&from=help&token=${encodeURIComponent(token)}` : 'https://id.iyunci.cn/support?app_id=beacon&from=help';
-              window.open(url, '_blank', 'noopener,noreferrer');
-            }}
-            className="btn btn-sm btn-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon.chat size={14} /> {isEn ? 'Contact Support' : '联系在线客服'}
-          </button>
-        }
-      />
-
+  const quickStartNode = (
+    <div className="stack" style={{ gap: 18 }}>
       {/* 0. 快速上手 */}
       <Card
-        title={isEn ? '🚀 Day One: 10-Minute Walkthrough' : '🚀 第一天 10 分钟跑通'}
+        title={isEn ? 'Day One: 10-Minute Walkthrough' : '第一天 10 分钟跑通'}
         sub={isEn ? 'Create Persona → Generate Recommendations → Adopt → Draft → Register Publication' : '建人设 → 生成推荐 → 采纳 → 起稿 → 登记发布'}
-        style={{ marginBottom: 16 }}
       >
         <div className="stack" style={{ gap: 10 }}>
           <Step n={1}>
@@ -228,11 +210,35 @@ export default function HelpView() {
         </div>
       </Card>
 
+      {/* 一句话总览 */}
+      <Card
+        title={isEn ? 'Quick Directory' : '功能路标速查'}
+        sub={isEn ? 'What you want to do · Where to go' : '想做什么，点一下直接到达'}
+      >
+        <div className="help-grid">
+          {HELP_ROUTES.map(({ what, href }, i) => {
+            const rawLabel = navPathLabel(href);
+            const displayLabel = rawLabel ? (isEn ? translateNavPath(rawLabel) : rawLabel) : '';
+            return (
+              <Link key={i} href={href} className="help-route-card">
+                <span className="help-route-what">{isEn ? (HELP_WHAT_EN[what] ?? what) : what}</span>
+                <span className="help-route-path row" style={{ gap: 5 }}>
+                  {displayLabel} <Icon.arrow size={12} />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+
+  const integrationsNode = (
+    <div className="stack" style={{ gap: 18 }}>
       {/* 1. 采集助手 */}
       <Card
-        title={isEn ? '① Install Browser Extension' : '① 装浏览器采集助手'}
+        title={isEn ? '1. Install Browser Extension' : '1. 装浏览器采集助手'}
         sub={isEn ? 'Collect public data into your mission room effortlessly' : '顺手把公开数据收进作战室'}
-        style={{ marginBottom: 16 }}
         action={
           <Link href="/extension" className="btn btn-sm btn-primary">
             <Icon.download size={13} /> {isEn ? 'Download' : '去下载'}
@@ -366,12 +372,15 @@ export default function HelpView() {
           </p>
         </div>
       </Card>
+    </div>
+  );
 
+  const workflowGuideNode = (
+    <div className="stack" style={{ gap: 18 }}>
       {/* 3. 持续学习 */}
       <Card
-        title={isEn ? '③ Continual Learning: Smarter Memory Over Time' : '③ 让记忆越用越懂你'}
+        title={isEn ? 'Continual Learning: Smarter Memory Over Time' : '让记忆越用越懂你'}
         sub={isEn ? 'Continuous Learning & Optimization' : '持续学习优化'}
-        style={{ marginBottom: 16 }}
         action={
           <Link href="/persona" className="btn btn-sm btn-primary">
             <Icon.user size={13} /> {isEn ? 'Persona & Memory' : '去人设与记忆'}
@@ -732,42 +741,63 @@ export default function HelpView() {
           </Step>
         </div>
       </Card>
+    </div>
+  );
 
-      {/* 8. 隐私与数据安全声明 */}
-      <PrivacyCard />
-
-      {/* 一句话总览 */}
+  const privacyAndUpdatesNode = (
+    <div className="stack" style={{ gap: 18 }}>
       <Card
-        title={isEn ? 'One-Sentence Overview' : '一句话总览'}
-        sub={isEn ? 'What you want to do · Where to go' : '想做什么 · 去哪'}
+        title={isEn ? 'Privacy & Account Data' : '隐私声明与数据管理'}
+        sub={isEn ? 'Consolidated in Account & Security' : '已统一收拢至「账号与安全」，避免多处重复'}
       >
-        <div className="stack" style={{ gap: 0 }}>
-          {HELP_ROUTES.map(({ what, href }, i) => {
-            const rawLabel = navPathLabel(href);
-            const displayLabel = rawLabel ? (isEn ? translateNavPath(rawLabel) : rawLabel) : '';
-            return (
-              <Link
-                key={i}
-                href={href}
-                className="row-between"
-                style={{ padding: '10px 0', borderTop: '1px solid var(--surface-2)', gap: 12, textDecoration: 'none', color: 'inherit' }}
-              >
-                <span className="small">
-                  <b>{isEn ? (HELP_WHAT_EN[what] ?? what) : what}</b>
-                </span>
-                <span className="row small muted" style={{ gap: 6, alignItems: 'center', textAlign: 'right' }}>
-                  {displayLabel} <Icon.arrow size={13} />
-                </span>
-              </Link>
-            );
-          })}
+        <div className="row-between wrap" style={{ gap: 10 }}>
+          <span className="small muted">
+            {isEn
+              ? 'View data export, deletion preview, and privacy policy in Account & Security.'
+              : '导出工作区数据、注销预览、隐私与合规声明均在账号与安全页一站管理。'}
+          </span>
+          <Link href="/settings/account" className="btn btn-sm btn-primary">
+            {isEn ? 'Open Account & Security →' : '前往账号与安全 →'}
+          </Link>
         </div>
       </Card>
-
-      {/* 9. 最近更新：从系统设置移至使用帮助下方 */}
-      <div id="whats-new" style={{ marginTop: 16 }}>
+      <div id="whats-new">
         <WhatsNewCard lang={lang} />
       </div>
-    </>
+    </div>
+  );
+
+  return (
+    <div className="page-shell">
+      <HubHeader
+        title={isEn ? 'Help & Feedback' : '帮助与反馈'}
+        hint={isEn ? '10 minutes on day one to get started, then spend your time creating' : '第一天 10 分钟跑通，之后只需要花在创作上'}
+        tabs={<SupportTabs active="help" inline />}
+        action={
+          <button
+            type="button"
+            onClick={() => {
+              const token = getPlatformToken();
+              const url = token ? `https://id.iyunci.cn/support?app_id=beacon&from=help&token=${encodeURIComponent(token)}` : 'https://id.iyunci.cn/support?app_id=beacon&from=help';
+              window.open(url, '_blank', 'noopener,noreferrer');
+            }}
+            className="btn btn-sm btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Icon.chat size={14} /> {isEn ? 'Contact Support' : '联系在线客服'}
+          </button>
+        }
+      />
+
+      <PageTabs
+        variant="sub"
+        tabs={[
+          { key: 'quickstart', label: isEn ? 'Quick Start & Map' : '快速上手与路标', node: quickStartNode },
+          { key: 'integrations', label: isEn ? 'Extension & Bots' : '采集助手与机器人', node: integrationsNode },
+          { key: 'guides', label: isEn ? 'Topics & Writing' : '选题与创作指南', node: workflowGuideNode },
+          { key: 'privacy', label: isEn ? 'Privacy & Updates' : '隐私与更新日志', node: privacyAndUpdatesNode },
+        ]}
+      />
+    </div>
   );
 }

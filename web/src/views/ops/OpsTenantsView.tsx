@@ -1,10 +1,12 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { PageHead, Card, Empty } from '@/components/ui';
+import { Card, Empty } from '@/components/ui';
+import { Overlay, DialogCard } from '@/components/Overlay';
+import { OpsShell } from '@/components/OpsShell';
 import { fmtDateTime } from '@/lib/format';
-import { OpsNav } from '../../app/(ops)/OpsNav';
 import { actSetTenantPlan, actSuspendTenant, actResumeTenant } from '../../app/(ops)/ops/tenants/actions';
 import NotFound from '@/components/NotFound';
 
@@ -16,6 +18,9 @@ export default function OpsTenantsView() {
   const [notFound, setNotFound] = useState(false);
   const [tenants, setTenants] = useState<any[]>([]);
   const [error, setError] = useState('');
+  const [suspendTarget, setSuspendTarget] = useState<{ id: string; name: string } | null>(null);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const loadData = async () => {
     try {
@@ -56,35 +61,31 @@ export default function OpsTenantsView() {
     loadData();
   };
 
-  const handleToggleSuspend = async (tenantId: string, isSuspended: boolean) => {
-    if (isSuspended) {
-      await actResumeTenant(tenantId);
-    } else {
-      const reason = prompt('请输入封禁原因：') || '违规操作';
-      await actSuspendTenant(tenantId, reason);
-    }
+  const handleResume = async (tenantId: string) => {
+    await actResumeTenant(tenantId);
     loadData();
   };
 
+  const confirmSuspend = async () => {
+    if (!suspendTarget) return;
+    setSubmitting(true);
+    try {
+      await actSuspendTenant(suspendTarget.id, suspendReason.trim() || '违规操作');
+      setSuspendTarget(null);
+      setSuspendReason('');
+      await loadData();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <div className="ops-shell" style={{ padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
-      <header className="ops-header" style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 16 }}>{isEn ? 'Beacon · Ops Console' : '烽火台 · 平台运维台'}</strong>
-        <span className="badge badge-red">{isEn ? 'Cross-Tenant' : '跨租户 · 平台级'}</span>
-        <OpsNav />
-        <Link className="btn btn-sm btn-ghost" href="/" style={{ marginLeft: 'auto' }}>
-          {isEn ? 'Back to App' : '返回前台'}
-        </Link>
-      </header>
-
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <PageHead
-        title={isEn ? 'Tenant Management' : '租户管理'}
-        desc={isEn ? 'All tenants across platforms' : '查看工作区租户、改写付费档位与封禁状态'}
-      />
-
-      <Card title={isEn ? 'Tenants' : '租户列表'}>
+    <OpsShell
+      title={isEn ? 'Tenant Management' : '租户管理'}
+      hint={isEn ? 'All tenants across platforms' : '查看工作区租户、改写付费档位与封禁状态'}
+      error={error}
+    >
+      <Card title={isEn ? 'Tenants' : '租户列表'} sub={isEn ? `${tenants.length} workspaces` : `共 ${tenants.length} 个工作区`}>
         {tenants.length === 0 ? (
           <Empty text={isEn ? 'No tenants found.' : '暂无租户'} />
         ) : (
@@ -103,12 +104,14 @@ export default function OpsTenantsView() {
               <tbody>
                 {tenants.map((t: any) => (
                   <tr key={t.id}>
-                    <td><strong>{t.name}</strong></td>
+                    <td>
+                      <strong>{t.name}</strong>
+                    </td>
                     <td>
                       <select
                         value={t.plan}
                         onChange={(e) => handlePlanChange(t.id, e.target.value)}
-                        className="input input-sm"
+                        className="select input-sm"
                       >
                         <option value="free">免费版 (free)</option>
                         <option value="personal">标准版 (personal)</option>
@@ -125,13 +128,22 @@ export default function OpsTenantsView() {
                     <td>{t.planExpiresAt ? fmtDateTime(t.planExpiresAt) : (isEn ? 'Permanent' : '长期')}</td>
                     <td>{fmtDateTime(t.createdAt)}</td>
                     <td>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${t.status === 'active' ? 'btn-danger' : 'btn-primary'}`}
-                        onClick={() => handleToggleSuspend(t.id, t.status !== 'active')}
-                      >
-                        {t.status === 'active' ? (isEn ? 'Suspend' : '封禁') : (isEn ? 'Resume' : '解封')}
-                      </button>
+                      {t.status === 'active' ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => {
+                            setSuspendReason('');
+                            setSuspendTarget({ id: t.id, name: t.name });
+                          }}
+                        >
+                          {isEn ? 'Suspend' : '封禁'}
+                        </button>
+                      ) : (
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => handleResume(t.id)}>
+                          {isEn ? 'Resume' : '解封'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -140,6 +152,53 @@ export default function OpsTenantsView() {
           </div>
         )}
       </Card>
-    </div>
+
+      {suspendTarget && (
+        <Overlay
+          label={isEn ? 'Suspend Workspace' : '封禁工作区'}
+          onClose={() => setSuspendTarget(null)}
+          closable={!submitting}
+        >
+          <DialogCard
+            size="sm"
+            title={isEn ? `Suspend "${suspendTarget.name}"` : `封禁「${suspendTarget.name}」`}
+            subtitle={
+              isEn
+                ? 'Members will lose login access immediately until resumed. All workspace data is preserved.'
+                : '封禁后该工作区所有成员立即无法登录，数据完整保留，解封后即刻恢复。'
+            }
+            onClose={() => setSuspendTarget(null)}
+            closeDisabled={submitting}
+            closeLabel={isEn ? 'Close' : '关闭'}
+            footer={
+              <>
+                <button type="button" className="btn btn-sm" disabled={submitting} onClick={() => setSuspendTarget(null)}>
+                  {isEn ? 'Cancel' : '取消'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={submitting || !suspendReason.trim()}
+                  onClick={confirmSuspend}
+                >
+                  {submitting ? (isEn ? 'Suspending…' : '封禁中…') : (isEn ? 'Confirm Suspension' : '确认封禁')}
+                </button>
+              </>
+            }
+          >
+            <div>
+              <label className="field-label">{isEn ? 'Suspension Reason' : '封禁原因'}</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                value={suspendReason}
+                onChange={(e) => setSuspendReason(e.target.value)}
+                placeholder={isEn ? 'Reason displayed to workspace members…' : '请输入封禁原因（将原样展示给该工作区成员）…'}
+              />
+            </div>
+          </DialogCard>
+        </Overlay>
+      )}
+    </OpsShell>
   );
 }

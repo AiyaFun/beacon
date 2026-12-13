@@ -29,8 +29,8 @@ type Step struct {
 }
 
 var kindLabels = map[string]string{
-	"topic": "生成选题推荐", "draft": "生成初稿", "skill": "跑技能", "cover": "生成封面",
-	"illustration": "生成配图", "publish": "建发布计划", "analyze": "写简报",
+	"topic": "生成选题推荐", "draft": "生成初稿", "skill": "跑技能", "gate_compliance": "合规红线门禁",
+	"cover": "生成封面", "illustration": "生成配图", "publish": "建发布计划", "analyze": "写简报",
 	"handoff": "接力一跳", "notify": "推送通知",
 }
 

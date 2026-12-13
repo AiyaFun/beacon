@@ -30,10 +30,40 @@ func (p *Postgres) CreateAgentTopics(ctx context.Context, accountID string, rows
 		if r.State == "" {
 			r.State = "recommended"
 		}
-		if _, err := p.Pool.Exec(ctx, `INSERT INTO "TopicIdea"(id,"accountId",title,angle,state,"totalScore",mocked,"sourceType") VALUES($1,$2,$3,$4,$5,$6,$7,'hot')`, id, accountID, r.Title, r.Angle, r.State, r.TotalScore, r.Mocked); err != nil {
+		srcType := r.SourceType
+		if srcType == "" {
+			srcType = "hot"
+		}
+		queue := r.Queue
+		if queue == "" {
+			queue = "today"
+		}
+		scores := r.Scores
+		if scores == "" {
+			scores = "{}"
+		}
+		var rationalePtr, evPtr, winPtr, shapePtr *string
+		if strings.TrimSpace(r.Rationale) != "" {
+			v := r.Rationale
+			rationalePtr = &v
+		}
+		if strings.TrimSpace(r.Evidence) != "" {
+			v := r.Evidence
+			evPtr = &v
+		}
+		if strings.TrimSpace(r.WindowHint) != "" {
+			v := r.WindowHint
+			winPtr = &v
+		}
+		if strings.TrimSpace(r.AngleShape) != "" {
+			v := r.AngleShape
+			shapePtr = &v
+		}
+		if _, err := p.Pool.Exec(ctx, `INSERT INTO "TopicIdea"(id,"accountId",title,angle,state,"totalScore",mocked,"sourceType",queue,scores,rationale,evidence,"windowHint","angleShape","blueSea") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+			id, accountID, r.Title, r.Angle, r.State, r.TotalScore, r.Mocked, srcType, queue, scores, rationalePtr, evPtr, winPtr, shapePtr, r.BlueSea); err != nil {
 			return nil, err
 		}
-		r.ID, r.AccountID = id, accountID
+		r.ID, r.AccountID, r.SourceType, r.Queue, r.Scores = id, accountID, srcType, queue, scores
 		out = append(out, r)
 	}
 	return out, nil

@@ -23,7 +23,13 @@ export default function RunsView() {
   const [error, setError] = useState('');
   const [runs, setRuns] = useState<RunEntry[]>([]);
   const [workItems, setWorkItems] = useState<any[]>([]);
+  const [workOptions, setWorkOptions] = useState<{ agents: any[]; drafts: any[]; publishRecords: any[] }>({
+    agents: [],
+    drafts: [],
+    publishRecords: [],
+  });
   const [counts, setCounts] = useState({ waiting: 0, running: 0, failed: 0, done: 0 });
+  const showClosed = searchParams.get('closed') === '1';
 
   const fetchRuns = async () => {
     try {
@@ -49,7 +55,7 @@ export default function RunsView() {
             title: r.goal || r.title || 'AI 执行任务',
             status,
             detail: r.error || r.detail || (r.steps ? `${r.steps} 个步骤` : ''),
-            href: `/runs?run=${encodeURIComponent(r.id)}`,
+            href: (r.kind || 'agent') === 'workflow' ? '/workflows' : `/assistant?run=${encodeURIComponent(r.id)}`,
             at: r.createdAt || new Date().toISOString(),
             startedAt: r.createdAt,
             accountName: r.accountName || '',
@@ -79,19 +85,39 @@ export default function RunsView() {
     fetchRuns();
   }, [refreshVersion]);
 
+  useEffect(() => {
+    if (view !== 'work') return;
+    Promise.all([
+      api.get('/api/app/workflows/overview').catch(() => null),
+      api.get('/api/app/studio/overview').catch(() => null),
+      api.get('/api/app/data/overview').catch(() => null),
+    ]).then(([wfRes, stRes, dtRes]) => {
+      const agents = Array.isArray(wfRes?.templates)
+        ? wfRes.templates.map((t: any) => ({ id: t.id, name: t.name, emoji: t.emoji || '🤖' }))
+        : [];
+      const drafts = Array.isArray(stRes?.drafts)
+        ? stRes.drafts.map((d: any) => ({ id: d.id, title: d.title, platform: d.platform }))
+        : [];
+      const publishRecords = Array.isArray(dtRes?.records)
+        ? dtRes.records.map((r: any) => ({ id: r.id, title: r.title || r.platform, platform: r.platform }))
+        : [];
+      setWorkOptions({ agents, drafts, publishRecords });
+    });
+  }, [view, refreshVersion]);
+
   const tabs = (
-    <div className="page-tabs">
-      <Link href="/runs" className={`page-tab${view !== 'work' ? ' active' : ''}`}>
+    <div className="tabs tabs-inline">
+      <Link href="/runs" className={`tab${view !== 'work' ? ' active' : ''}`}>
         {isEn ? 'Task Runs' : '任务记录'}
       </Link>
-      <Link href="/runs?view=work" className={`page-tab${view === 'work' ? ' active' : ''}`}>
+      <Link href="/runs?view=work" className={`tab${view === 'work' ? ' active' : ''}`}>
         {isEn ? 'Work Orders' : '内容工单'}
       </Link>
     </div>
   );
 
   return (
-    <>
+    <div className="page-shell">
       <HubHeader
         title={isEn ? 'Execution Log' : '执行记录'}
         hint={
@@ -102,7 +128,7 @@ export default function RunsView() {
         tabs={tabs}
       />
 
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
+      {error && <div className="banner error">{error}</div>}
 
       {view === 'work' ? (
         <Card
@@ -117,17 +143,17 @@ export default function RunsView() {
                 name: a.displayName || a.name || a.platform,
                 platform: a.platform,
               })),
-              agents: [],
-              drafts: [],
-              publishRecords: [],
+              agents: workOptions.agents,
+              drafts: workOptions.drafts,
+              publishRecords: workOptions.publishRecords,
             }}
             readOnly={false}
-            showClosed={false}
+            showClosed={showClosed}
           />
         </Card>
       ) : (
         <RunsClientView rows={runs} n={counts} />
       )}
-    </>
+    </div>
   );
 }

@@ -1,10 +1,11 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { PageHead, Card, Empty } from '@/components/ui';
-import { OpsNav } from '../../app/(ops)/OpsNav';
-import { actActivateRule, actRollbackRule, actIgnoreIncident } from '../../app/(ops)/ops/parser/actions';
+import { Card, Empty } from '@/components/ui';
+import { OpsShell } from '@/components/OpsShell';
+import { actRollbackRule } from '../../app/(ops)/ops/parser/actions';
 import NotFound from '@/components/NotFound';
 
 export default function OpsParserView() {
@@ -53,23 +54,15 @@ export default function OpsParserView() {
   }
 
   return (
-    <div className="ops-shell" style={{ padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
-      <header className="ops-header" style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 16 }}>{isEn ? 'Beacon · Ops Console' : '烽火台 · 平台运维台'}</strong>
-        <span className="badge badge-red">{isEn ? 'Cross-Tenant' : '跨租户 · 平台级'}</span>
-        <OpsNav />
-        <Link className="btn btn-sm btn-ghost" href="/" style={{ marginLeft: 'auto' }}>
-          {isEn ? 'Back to App' : '返回前台'}
-        </Link>
-      </header>
-
-      {error && <div className="banner error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <PageHead
-        title={isEn ? 'Parser Self-Healing' : '解析器自愈'}
-        desc={isEn ? 'Dynamic DOM selector updates across supported platforms' : '当目标平台前端 DOM 改版时，AI 提议修复选择器并在人审后全网热更新'}
-      />
-
+    <OpsShell
+      title={isEn ? 'Parser Self-Healing' : '解析器自愈'}
+      hint={
+        isEn
+          ? 'Dynamic DOM selector updates across supported platforms'
+          : '当目标平台前端 DOM 改版时，AI 提议修复选择器并在人审后全网热更新'
+      }
+      error={error}
+    >
       <Card title={isEn ? 'Active Parser Rules' : '已生效选择器规则'}>
         {rules.length === 0 ? (
           <Empty text={isEn ? 'No rules registered.' : '暂无自愈规则'} />
@@ -88,10 +81,16 @@ export default function OpsParserView() {
               <tbody>
                 {rules.map((r: any) => (
                   <tr key={r.id}>
-                    <td><strong>{r.platform}</strong></td>
-                    <td><code>{r.field}</code></td>
+                    <td>
+                      <strong>{r.platform}</strong>
+                    </td>
+                    <td>
+                      <code>{r.field}</code>
+                    </td>
                     <td>v{r.version}</td>
-                    <td><code>{r.selectors}</code></td>
+                    <td>
+                      <code>{r.selectors}</code>
+                    </td>
                     <td>
                       <button
                         type="button"
@@ -111,6 +110,6 @@ export default function OpsParserView() {
           </div>
         )}
       </Card>
-    </div>
+    </OpsShell>
   );
 }

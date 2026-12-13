@@ -2,6 +2,7 @@ import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n';
 import { PLATFORM_LIST, platformName } from '@/lib/constants';
+import { PublicHeader } from '@/components/PublicHeader';
 
 type Kind = 'account' | 'comment' | 'site';
 
@@ -44,7 +45,10 @@ export default function DataRequestView() {
   };
 
   return (
-    <article className="legal-article" style={{ maxWidth: 860, margin: '0 auto', padding: '32px 16px 80px' }}>
+    <div className="public-page">
+      <PublicHeader />
+      <main className="legal-shell">
+        <article className="card legal-card legal-article">
       <h1>{isEn ? 'Data Removal Request' : '被监控账号移除申请'}</h1>
       <p className="small muted">
         {isEn
@@ -281,6 +285,8 @@ export default function DataRequestView() {
         <span style={{ margin: '0 8px', color: 'var(--muted, #94a3b8)' }}>·</span>
         <Link href="/legal/terms">{isEn ? 'Terms of Service →' : '服务条款 →'}</Link>
       </div>
-    </article>
+        </article>
+      </main>
+    </div>
   );
 }

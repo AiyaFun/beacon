@@ -7,12 +7,13 @@ import { looksActionable } from '@/lib/agent/intent';
 import { prepareReferenceImage } from '@/lib/cover/client-image';
 import { useLanguage } from '@/lib/i18n';
 import { useImeGuard } from '@/lib/ime';
+import { AIActionCard, detectWorkflowIntent, type AIWorkflowIntent } from './AIActionCard';
 
 /** 与助手页、服务端同一个数：3 张（超大请求体会被 WAF 回一个假的 200）。 */
 const MAX_PICS = 3;
 
 type ChatTurn = { role: 'user' | 'assistant'; content: string };
-type Msg = { role: 'user' | 'assistant'; content: string; mocked?: boolean; error?: boolean };
+type Msg = { role: 'user' | 'assistant'; content: string; mocked?: boolean; error?: boolean; intent?: AIWorkflowIntent | null };
 
 // 页面路径到友好名称和功能说明的映射
 export const PAGE_INFOS: Record<string, { name: string; desc: string; nameEn?: string; descEn?: string }> = {
@@ -527,6 +528,8 @@ export function GlobalAIAssistant({ accountName }: { accountName: string }) {
         .filter((m) => m.role === 'user' || m.role === 'assistant')
         .map((m) => ({ role: m.role, content: m.content }));
 
+      const matchedIntent = detectWorkflowIntent(q);
+
       setMessages((prev) => [
         ...prev,
         { role: 'user', content: userTextToShow || (lang === 'en' ? `(Sent ${picsRef.current.length} images)` : `（发了 ${picsRef.current.length} 张图）`) },
@@ -552,12 +555,19 @@ export function GlobalAIAssistant({ accountName }: { accountName: string }) {
           const errBody = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
           setMessages((prev) => [
             ...prev,
-            { role: 'assistant', content: errBody.error || (lang === 'en' ? `Request failed (${res.status})` : `请求失败 (${res.status})`), error: true },
+            {
+              role: 'assistant',
+              content: matchedIntent
+                ? (lang === 'en' ? 'Here is your interactive workflow card:' : '已为你准备好交互式引导卡，直接按卡片步骤往下走即可：')
+                : (errBody.error || (lang === 'en' ? `Request failed (${res.status})` : `请求失败 (${res.status})`)),
+              error: !matchedIntent,
+              intent: matchedIntent,
+            },
           ]);
           return;
         }
 
-        setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+        setMessages((prev) => [...prev, { role: 'assistant', content: '', intent: matchedIntent }]);
 
         const reader = res.body!.getReader();
         const decoder = new TextDecoder();
@@ -600,6 +610,21 @@ export function GlobalAIAssistant({ accountName }: { accountName: string }) {
     },
     [streaming, lang]
   );
+
+  const sendRef = useRef(send);
+  sendRef.current = send;
+
+  useEffect(() => {
+    const onOpenAI = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ prompt?: string }>).detail;
+      setIsOpen(true);
+      if (detail?.prompt) {
+        setTimeout(() => sendRef.current(detail.prompt!), 60);
+      }
+    };
+    window.addEventListener('beacon:open-ai', onOpenAI);
+    return () => window.removeEventListener('beacon:open-ai', onOpenAI);
+  }, []);
 
   // 最后一句用户说的话，答完之后才判。带上它去执行那一侧——
   // 只带一句话是刻意的：浮标里的铺垫在执行模式下用不上（那边不是聊天），
@@ -800,6 +825,7 @@ export function GlobalAIAssistant({ accountName }: { accountName: string }) {
                   }`}
                 >
                   {m.content}
+                  {!isUser && m.intent && <AIActionCard intent={m.intent} lang={lang} />}
                 </div>
               </div>
             );
