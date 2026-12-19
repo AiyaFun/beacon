@@ -1,7 +1,7 @@
 import type { CompetitorAdapter, CompetitorPostEntry } from './types';
 
 // 真实竞对采集适配器（env 门控）。按 research-3 的合规通道：
-//   抖音/小红书 → TikHub    公众号 → 新榜(NewRank)    YouTube → 官方 Data API    X → twitterapi.io    B站 → 公开接口
+//   抖音/小红书 → TikHub    公众号 → 新榜(NewRank)    YouTube → 官方 Data API    X → Blipbird / twitterapi.io    B站 → 公开接口
 // 未配 key 时由 registry 回退 Mock。注意：第三方响应字段可能随版本变化，接入真实 key 后需按其文档校对 normalize 映射。
 
 /** 接口给了才是数；没给（null/undefined/空串）返回 undefined，随后被 compact 剔掉——
@@ -19,7 +19,7 @@ function compact(o: Record<string, number | undefined>): Record<string, number> 
 }
 
 async function getJson(url: string, headers: Record<string, string> = {}): Promise<any> {
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(url, { headers, redirect: headers['x-api-key'] ? 'error' : 'follow', signal: AbortSignal.timeout(15_000) });
   // 错误消息要带主机名与状态码：它会一路走到健康看板和采集台账的 note 上给人看。
   // 原来只抛一个裸的 `412`，在看板上就是一个孤零零的数字，谁也不知道是哪个源、什么毛病。
   // （412 是 B 站风控的常用码，2026-08-24 实测撞到过——见 BilibiliAdapter 上方的注释。）
@@ -121,14 +121,20 @@ export class YouTubeAdapter implements CompetitorAdapter {
 
 // ── X：twitterapi.io ──
 export class TwitterApiAdapter implements CompetitorAdapter {
-  readonly name = 'twitterapi-io';
+  readonly name: 'blipbird' | 'twitterapi-io';
   readonly kind = 'commercial' as const;
   readonly platform = 'x';
-  constructor(private key: string) {}
+  constructor(private key: string, provider: 'blipbird' | 'twitterapi-io' = 'twitterapi-io') {
+    this.name = provider;
+  }
   async fetchPosts(handle: string): Promise<CompetitorPostEntry[]> {
-    const url = `https://api.twitterapi.io/twitter/user/last_tweets?userName=${encodeURIComponent(handle.replace(/^@/, ''))}`;
+    const base = this.name === 'blipbird' ? 'https://api.blipbird.com' : 'https://api.twitterapi.io';
+    const url = `${base}/twitter/user/last_tweets?userName=${encodeURIComponent(handle.replace(/^@/, ''))}`;
     const data = await getJson(url, { 'x-api-key': this.key });
-    const list: any[] = data?.tweets ?? data?.data ?? [];
+    const list = data?.tweets ?? data?.data?.tweets ?? data?.data;
+    if (data?.status === 'error' || data?.status === 'failed' || !Array.isArray(list)) {
+      throw new Error('X 竞对动态读取失败');
+    }
     return list.slice(0, 15).flatMap((t) => {
       const id = idOrNull(t.id);
       if (!id) return [];
@@ -148,7 +154,7 @@ export class TwitterApiAdapter implements CompetitorAdapter {
     });
   }
   async health() {
-    return { ok: true, detail: 'twitterapi.io 已配置密钥（只验配置，未探连通——该接口按次计费）' };
+    return { ok: true, detail: `${this.name} 已配置密钥（只验配置，未探连通——该接口按次计费）` };
   }
 }
 
@@ -206,6 +212,8 @@ export function realCompetitorAdapter(platform: string): CompetitorAdapter | nul
   const tikhub = process.env.BEACON_TIKHUB_KEY;
   if ((platform === 'douyin' || platform === 'xiaohongshu') && tikhub) return new TikHubAdapter(platform, tikhub);
   if (platform === 'youtube' && process.env.BEACON_YOUTUBE_API_KEY) return new YouTubeAdapter(process.env.BEACON_YOUTUBE_API_KEY);
+  const blipbird = process.env.BEACON_BLIPBIRD_KEY?.trim();
+  if (platform === 'x' && blipbird) return new TwitterApiAdapter(blipbird, 'blipbird');
   if (platform === 'x' && process.env.BEACON_TWITTERAPI_KEY) return new TwitterApiAdapter(process.env.BEACON_TWITTERAPI_KEY);
   if (platform === 'wechat' && process.env.BEACON_NEWRANK_KEY) return new NewRankAdapter(process.env.BEACON_NEWRANK_KEY);
   return null;

@@ -88,7 +88,8 @@ func (a *App) competitorStatus(platform string) string {
 	case "youtube":
 		server = a.Cfg.YouTubeAPIKey != ""
 	case "x":
-		server = a.Cfg.TwitterAPIKey != ""
+		_, key := a.Cfg.XTimeline()
+		server = key != ""
 	case "wechat":
 		server = a.Cfg.NewRankKey != ""
 	}

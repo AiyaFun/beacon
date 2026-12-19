@@ -37,6 +37,7 @@ type Config struct {
 	RssHubBaseURL            string // BEACON_RSSHUB_BASE_URL
 	TikHubKey                string // BEACON_TIKHUB_KEY：仅进程内请求用，绝不打日志
 	NewRankKey               string // BEACON_NEWRANK_KEY：仅进程内请求用
+	BlipbirdKey              string // BEACON_BLIPBIRD_KEY：仅进程内请求用
 	TwitterAPIKey            string // BEACON_TWITTERAPI_KEY：仅进程内请求用
 	YouTubeAPIKey            string // BEACON_YOUTUBE_API_KEY：仅进程内请求用
 	CDPURL                   string // BEACON_CDP_URL（publisher/sweep 闸门）
@@ -77,6 +78,7 @@ func Load() Config {
 		PayVendor: cleanEnv("BEACON_PAY_VENDOR"), WxPaySerialNo: cleanEnv("BEACON_WXPAY_SERIAL_NO"), WxPayPrivateKeyPEM: cleanEnv("BEACON_WXPAY_PRIVATE_KEY"), WxPayNotifyURL: cleanEnv("BEACON_WXPAY_NOTIFY_URL"), WxPayRefundNotifyURL: cleanEnv("BEACON_WXPAY_REFUND_NOTIFY_URL"), CsWechat: cleanEnv("BEACON_CS_WECHAT"), CsEmail: cleanEnv("BEACON_CS_EMAIL"),
 		DailyHotBaseURL: os.Getenv("BEACON_DAILYHOT_BASE_URL"), SixtyBaseURL: os.Getenv("BEACON_60S_BASE_URL"), RssHubBaseURL: os.Getenv("BEACON_RSSHUB_BASE_URL"),
 		Hot60sDisabled: os.Getenv("BEACON_60S_DISABLED") == "1" || os.Getenv("BEACON_HOT60S") == "0",
+		BlipbirdKey:    cleanEnv("BEACON_BLIPBIRD_KEY"),
 		TikHubKey:      os.Getenv("BEACON_TIKHUB_KEY"), NewRankKey: os.Getenv("BEACON_NEWRANK_KEY"), TwitterAPIKey: os.Getenv("BEACON_TWITTERAPI_KEY"), YouTubeAPIKey: os.Getenv("BEACON_YOUTUBE_API_KEY"), CDPURL: os.Getenv("BEACON_CDP_URL"),
 		AdminTokenConfigured: os.Getenv("BEACON_ADMIN_TOKEN") != "", AdminToken: os.Getenv("BEACON_ADMIN_TOKEN"), MasterKey: os.Getenv("BEACON_MASTER_KEY"), ExtensionDir: func() string {
 			if v := os.Getenv("BEACON_GO_EXTENSION_DIR"); v != "" {
@@ -86,6 +88,14 @@ func Load() Config {
 		}()}
 }
 func (c Config) APIEnabled() bool     { return cleanEnv("BEACON_PUBLIC_API_DISABLED") != "1" } // 全形态（含 SaaS）开放对外 MCP/API，写操作恒走 confirm_each 人工确认闸门
-func (c Config) PaymentEnabled() bool { return c.Edition == "saas" } // edition 矩阵：只有 saas payment=true
+func (c Config) PaymentEnabled() bool { return c.Edition == "saas" }                           // edition 矩阵：只有 saas payment=true
 // IsProd 与 TS lib/crypto isProd 一致：BEACON_ENV=prod（Go 侧不读 NODE_ENV，该变量由 Next 进程使用；部署给 Go 时以 BEACON_ENV 为准）。
 func (c Config) IsProd() bool { return c.Env == "prod" }
+
+// XTimeline 将竞对动态的密钥和源站绑定，旧密钥不能转发给新服务。
+func (c Config) XTimeline() (base, key string) {
+	if c.BlipbirdKey != "" {
+		return "https://api.blipbird.com", c.BlipbirdKey
+	}
+	return "https://api.twitterapi.io", c.TwitterAPIKey
+}

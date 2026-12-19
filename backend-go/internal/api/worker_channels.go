@@ -664,6 +664,9 @@ func (a *App) competitorAdapter(platform string) (func(handle string) ([]store.J
 			req.Header.Set(k, v)
 		}
 		cl := &http.Client{Timeout: 15 * time.Second}
+		if req.Header.Get("X-API-Key") != "" {
+			cl.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		}
 		res, err := cl.Do(req)
 		if err != nil {
 			return nil, err
@@ -793,15 +796,26 @@ func (a *App) competitorAdapter(platform string) (func(handle string) ([]store.J
 			}
 			return out, nil
 		}, true
-	case platform == "x" && cfg.TwitterAPIKey != "":
+	case platform == "x" && (cfg.BlipbirdKey != "" || cfg.TwitterAPIKey != ""):
 		return func(handle string) ([]store.JobPost, error) {
-			m, err := get("https://api.twitterapi.io/twitter/user/last_tweets?userName="+strings.TrimPrefix(handle, "@"), map[string]string{"x-api-key": cfg.TwitterAPIKey})
+			base, key := cfg.XTimeline()
+			name := url.QueryEscape(strings.TrimPrefix(handle, "@"))
+			m, err := get(base+"/twitter/user/last_tweets?userName="+name, map[string]string{"x-api-key": key})
 			if err != nil {
 				return nil, err
+			}
+			if m["status"] == "error" || m["status"] == "failed" {
+				return nil, fmt.Errorf("X 竞对动态读取失败")
 			}
 			list, _ := m["tweets"].([]any)
 			if list == nil {
 				list, _ = m["data"].([]any)
+			}
+			if nested, ok := m["data"].(map[string]any); ok && list == nil {
+				list, _ = nested["tweets"].([]any)
+			}
+			if list == nil {
+				return nil, fmt.Errorf("X 竞对动态缺少推文列表")
 			}
 			var out []store.JobPost
 			for _, raw := range list {
