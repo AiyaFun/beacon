@@ -29,6 +29,9 @@ func competitorRealAdapter(platform string) (competitorAdapter, bool) {
 			return competitorAdapter{"youtube-official", "official"}, true
 		}
 	case "x":
+		if strings.TrimSpace(os.Getenv("BEACON_BLIPBIRD_KEY")) != "" {
+			return competitorAdapter{"blipbird", "commercial"}, true
+		}
 		if strings.TrimSpace(os.Getenv("BEACON_TWITTERAPI_KEY")) != "" {
 			return competitorAdapter{"twitterapi-io", "commercial"}, true
 		}

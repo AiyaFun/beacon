@@ -12,6 +12,7 @@ func TestOpsHealthBoardSynthetic(t *testing.T) {
 	// 竞对板纯函数：无 env、无 RSSHub → douyin=plugin、shipinhao=none
 	t.Setenv("BEACON_TIKHUB_KEY", "")
 	t.Setenv("BEACON_YOUTUBE_API_KEY", "")
+	t.Setenv("BEACON_BLIPBIRD_KEY", "")
 	t.Setenv("BEACON_TWITTERAPI_KEY", "")
 	t.Setenv("BEACON_NEWRANK_KEY", "")
 	board := competitorSourceBoard("")
